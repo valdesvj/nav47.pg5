@@ -22,8 +22,9 @@ everywhere.
 | `>>` F3 | **TIDE** | tide47 | the chosen station's day: curve, high and low waters (or slack, flood, ebb), now, the range against springs, the next springs and neaps; **8 2** the previous / next station, **4 6** the day, **ENTER** the station list |
 | `>>` F4 | **ROUTE** | | passage planning: waypoints, course and distance of each leg, the cumulative distance; rhumb line or great circle |
 | `>>` F5 | **ZONES** | [zones47](https://github.com/valdesvj/zones47) | the world map with the zone column, its time and date, DST computed on the calculator, the cities |
-| `>> >>` | **SET FILES INFO NOW USB** | | position, clock TZ, live or fixed time, wind; tide files; about; back to now; the screen to the PC |
-| `>> >> >>` | **FIX SATS NAV BOW GPSSET** | | the GPS: the fix and its quality (DGPS), the satellites, the passage monitored (XTE, the next waypoint, ETA), the view over the bow, DR, MOB, the anchor watch |
+| `>> >>` | **SET GPSSET USB FILES INFO** | | **the settings, together**: SET (position, clock TZ, live or fixed time, wind, DUT1), GPS SET (NMEA in and out, DR, the passage's limits, the alarms), USB (the screen to the PC), the tide files, about |
+| `>> >> >>` | **FIX SATS NAV BOW DP** | | the GPS: the fix and its quality (DGPS), the satellites, the passage monitored (XTE, the next waypoint, ETA), the view over the bow, DR, MOB, the anchor watch; DP OPS |
+| `>> >> >> >>` | **WPTS LOAD SAVE NEW CMPS** | | the waypoints' list, the routes' library (LOAD, SAVE, NEW), the compass (gyro error, deviation card) |
 
 The views are Almanac 47's (`python/native/c47screen21.py`): the same bodies, charts, glyphs47 symbols (☉ ☾ ♀ ♂ ♃ ♄
 ★ and the Moon phases), tinyFont scale labels and dotted celestial equator, in the 208 rows above the menu bar. The
@@ -144,6 +145,17 @@ Raspberry Pi or the web page is the **bridge**. It reads the ship's NMEA network
 sentences on the calculator's serial console, channel 2. **GPS SET: NMEA INPUT ON** reads them, in both builds
 (DMCP5 3.58's console and TinyUSB).
 
+**NMEA OUTPUT: the calculator as a GPS.** **GPS SET: NMEA OUTPUT ON** (or **SHIFT 0 → USB serial console → GPS: NMEA
+out**) sends, every second on channel 2, what a GPS sends: `RMC GGA VTG ZDA`, `HDT` when the gyro's heading is known,
+and with a route being monitored the autopilot's `RMB APB XTE` (the next waypoint `WP004` …, the cross-track error,
+the bearing to it). The position is the one NAV47 uses: the GPS's (quality, satellites, HDOP and its own time passed
+on), dead reckoning marked as such (`RMC … E`, `GGA` quality 6), or SET's position as **not a fix** (`RMC V … M`,
+quality 0), so a chart plotter never takes a typed position for a real one. The variation is the GPS's, else WMM's.
+Open the port in any program that reads a GPS (OpenCPN, gpsd, a terminal): DMCP puts the channel byte `0x12` before
+each line, which NMEA readers skip (they wait for `$`); a plain terminal shows it as an invisible control character.
+Turn the screen stream (USB) off for a clean stream. The lines go out only while a program has the port open; the
+setting is kept in `NAV47.CFG` and comes back on at start. `make test-gps` reads them back with NAV47's own parser.
+
 ```
 python3 tools/nmea_bridge.py --udp 10110                       # the ship's NMEA network (NMEA over IP)
 python3 tools/nmea_bridge.py --serial /dev/ttyUSB0 --baud 4800 # a GPS, or the ship's NMEA 0183 through a USB adapter
@@ -175,7 +187,7 @@ The GPS tab's **Demo** sails your route (1 to 60 times faster): `web/index.html#
 | **SATS** | the sky: each satellite at its elevation and azimuth, a symbol a system (● GPS ■ GLONASS ◆ Galileo ▲ BeiDou ✕ SBAS ...), filled when used in the fix; the counts used / seen; the signal bars (dB-Hz). **4 6** one system's bars. **0** the Sun, the Moon, the planets and the stars on the same sky |
 | **NAV** | the passage on the plan (ROUTE, PLAN): the active leg, **TO WPn** (or its name): BRG, DTG, CTS, the next leg's course; the next user waypoint's distance, **ETA** and TTG, the **final** one's; at SOG (the plan's speed when stopped). SOG (big), COG, HDG, **SET and drift** (the ground vector less the water vector: gyro and log); your **three nearest objects** (BRG, distance, CPA and in how long; inverse, and the alarm ZONE AHEAD, when the CPA is inside its zone within 30 min); the **XTE** bar with its limits, STEER PORT / STBD. The next leg at the arrival circle or past the waypoint (AUTO), or by hand. **4 6** the previous / next leg, **5** start on the leg nearest, **0** the live CHART |
 | **BOW** | the view over the Asiana's bow from the helideck (or your `BOW.BMP`): the route a lane to the horizon (its edges the XTE limits), the waypoints' flags, the turn ahead (TURN AHEAD 096°), your platforms as jackets and deck modules in perspective (to their outline, seen from 20 m; drawn bigger far off), growing as she closes and passing by, their zones dotted on the sea, the Sun or the Moon at their bearings, the sea coming at her speed |
-| **GPSSET** (8 2 scroll; the field's help on the last line) | NMEA INPUT; POSITION: AUTO (the GPS, DR when the fix is lost), DR ONLY, OFF (SET's); SET FOLLOWS (the GPS's position to SET once a minute: the almanac, the tides AUTO, the zones and HERE follow); UT FROM GPS (the calculator's clock is left alone); DR AFTER (s); the DR's COURSE and SPEED (typed, or the gyro / COG and the log / SOG); the XTE limit, the arrival circle, the next leg AUTO or by hand; the anchor's radius; the alarms; MOB clear |
+| **GPSSET** (8 2 scroll; the field's help on the last line) | NMEA INPUT; NMEA OUTPUT (above); POSITION: AUTO (the GPS, DR when the fix is lost), DR ONLY, OFF (SET's); SET FOLLOWS (the GPS's position to SET once a minute: the almanac, the tides AUTO, the zones and HERE follow); UT FROM GPS (NAV47's times follow the GPS; the calculator's own clock and date are left alone: set them in SHIFT 0); DR AFTER (s); the DR's COURSE and SPEED (typed, or the gyro / COG and the log / SOG); the XTE limit, the arrival circle, the next leg AUTO or by hand; the anchor's radius; the alarms; MOB clear |
 
 - **The live CHART** (NAV **0**): the Asiana from above, to scale when the chart is that close (else 40 px), her
   wake moving and bending in a turn, her heading line and the COG vector (6 minutes), her track (a point every 10 s),
@@ -215,7 +227,7 @@ The GPS tab's **Demo** sails your route (1 to 60 times faster): `web/index.html#
 ## The screen on your PC (USB)
 
 **`>> >>` USB** (it shows `USB*` while on) sends the screen to the PC over the USB cable, through **DMCP5's serial
-console** (SwissMicros' preliminary "DMCP5 Serial Console API", IFC 3.18). Two builds, **the same stream to the PC**,
+console** (DMCP5 3.58, IFC 3.18, the official SDK headers in `dmcp/`). Two builds, **the same stream to the PC**,
 so the same tools and commands work with both:
 
 | build | runs the USB | needs | the calculator while USB is on |
@@ -224,10 +236,14 @@ so the same tools and commands work with both:
 | `make USB=tinyusb` | NAV47, with **TinyUSB** (`src/usb/`, `third_party/tinyusb`, MIT) | any DMCP5 | does not sleep (it would stop the USB) |
 
 USB turns on the console and its LCD stream (`SERIO_IS_ENABLED`, `SERIO_SEND_LCD`); every changed LCD row goes out on
-channel 0 (`L <yy>` + 400 pixels). When the PC asks for the whole screen (`L`), NAV47 gets the key code 77: it redraws
-and calls `lcd_forced_refresh()`. Your DMCP settings come back when you press USB again or leave. INFO shows the state.
-The program side is one file, `src/sercon.c`, in both builds; the three calls are declared in `src/sercon_ifc.h` from
-the data sheet (replace with the official 3.58 headers when you have them).
+channel 0 (`L <yy> ` + 400 pixels, `yy` in lower-case hex, as the calculator sends it). When the PC asks for the whole
+screen (`L`), NAV47 gets the key code 77: it redraws and calls `lcd_forced_refresh()`. Your DMCP settings come back
+when the last of NAV47's USB users (the screen, the NMEA in, the NMEA out) goes off, or when you leave. INFO shows the
+state. The program side is one file, `src/sercon.c`, in both builds; `src/sercon_ifc.h` adds the TinyUSB build's calls.
+
+**SHIFT 0 → USB serial console** has the switches together, each with its check box: *Screen to the PC*, *GPS: NMEA in
+(ch 2)*, *GPS: NMEA out (ch 2)*, and DMCP's own streams while NAV47 has the console on: *Send keys*, *Send printf*,
+*Send IR printer* (kept in `NAV47.CFG`).
 
 In the TinyUSB build `src/usb/usbcon.c` **plays DMCP's serial console** over our own port (the firmware's
 `usb_acm_on()` leaves the port disconnected, USB47's register probe: `DCTL.SDIS` stays 1): the same channels, the same
@@ -235,8 +251,7 @@ In the TinyUSB build `src/usb/usbcon.c` **plays DMCP's serial console** over our
 is sent as DMCP sends it). On purpose it differs only in: `V` answers `DMCP5 TinyUSB`, `B` (DFU) is ignored, no key
 reports (`SERIO_SEND_KEYS`: DMCP5 has no call for programs to read the keys held), and a write waits for the PC
 instead of losing its end. `make test-usb` checks it on the PC against the data sheet; `make sim USB=tinyusb` and
-`make sim` give the same `acm.out` for the same keys (only INFO's USB line differs). When DMCP5 3.58 is released,
-plain `make` is all that changes.
+`make sim` give the same `acm.out` for the same keys (only INFO's USB line differs).
 
 `make both` builds the two side by side: `build/NAV47.pg5` (DMCP5 3.58) and `build/tinyusb/NAV47.pg5` (any DMCP5).
 
@@ -267,9 +282,12 @@ is, `WAIT:ms`. A command only in a menu is reported (open the menu with `k:...`,
 g = SHIFT SHIFT by default (`--f`, `--g`): check `--layout` against your C47.
 
 In the simulator (`make sim`, or `make sim USB=tinyusb` for usbcon.c) the serial console writes its stream to `./acm.out`; `HOSTL` in the key script is
-the PC sending L: `build/sim F6 F6 F5 F6 F1 HOSTL`, then `python3 tools/dm42view.py acm.out --once --png .`
+the PC sending L: `build/sim F6 F6 F3 F6 F1 HOSTL`, then `python3 tools/dm42view.py acm.out --once --png .`
 
-On Linux the port is `/dev/ttyACM0`; your user needs the `uucp` group (Arch) or `dialout` (Debian).
+`tools/dm42view.py` and `tools/nmea_bridge.py` find the calculator by name (`/dev/serial/by-id/…SwissMicros…`, the
+TinyUSB build) or by DMCP5 3.58's USB ID **0483:5740** ("STM32 USB Device": no SwissMicros in its names), else
+`/dev/ttyACM0`; give the port when another STM32 board is plugged in. Your user needs the `uucp` group (Arch) or
+`dialout` (Debian).
 
 ## Same precision as Almanac 47
 
@@ -300,7 +318,7 @@ To go back to Free42: **RESET + F1 → Load program → DM42-x.yy.pg5**.
 
 | Key | Action |
 |---|---|
-| **F1-F6** | the soft keys; `>>` the next row (ALMAN SPLIT SKY ALLSK MOON / ANIM T&F TIDE ROUTE ZONES / SET FILES INFO NOW USB) |
+| **F1-F6** | the soft keys; `>>` the next row (ALMAN SPLIT SKY ALLSK MOON / ANIM T&F TIDE ROUTE ZONES / SET GPSSET USB FILES INFO / FIX SATS NAV BOW DP / WPTS LOAD SAVE NEW CMPS) |
 | **UP DOWN** | views: one hour later / earlier (as Almanac 47). ZONES: the cities. SET / STATNS / ROUTE: move |
 | **4 6 / 7 9** | views: 10 minutes / one day. ZONES: zone west / east. TIDE: High Water before / after |
 | **1 3** | TIDE: day before / after |
@@ -310,7 +328,7 @@ To go back to Free42: **RESET + F1 → Load program → DM42-x.yy.pg5**.
 | **ENTER** | TIDE: the station list. SET, ROUTE: edit (ENTER again to confirm, EXIT or CANCEL to cancel) |
 | **EXIT** | back to ALMANAC |
 | **SHIFT EXIT** | power off (settings saved to `/NAV47/NAV47.CFG`) |
-| **SHIFT 0** | setup: time, date, beep, USB disk, System |
+| **SHIFT 0** | setup: time, date, beep, USB disk, **USB serial console** (the screen, NMEA in and out, DMCP's streams), System |
 
 **Time:** LIVE uses the calculator clock minus CLOCK TZ. FIXED (SET → TIME) uses a date and UT you enter, for
 planning or for checking against the Nautical Almanac.

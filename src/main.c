@@ -6,6 +6,7 @@
  * DOES NOT REPLACE THE NAUTICAL ALMANAC OR OFFICIAL TIDE TABLES. Not for use as the primary means of navigation.
  */
 #include "app.h"
+#include "usbser.h"
 
 /* ------------------------------------------------------------------ */
 /*  State (heap: a DMCP5 program has 8 KB of static RAM); the types in app.h */
@@ -178,13 +179,13 @@ static void draw_zones(void) {
 /* ------------------------------------------------------------------ */
 /*  SET                                                               */
 /* ------------------------------------------------------------------ */
-enum { F_LAT, F_LON, F_TZ, F_LT, F_LIVE, F_DATE, F_TIME, F_DUT1, F_WDIR, F_WKN, F_COUNT };
+enum { F_LAT, F_LON, F_TZ, F_LT, F_LIVE, F_DATE, F_TIME, F_WDIR, F_WKN, F_DUT1, F_COUNT };   /* DUT1 last: rarely changed */
 static const char *FNAME[F_COUNT] = { "LATITUDE", "LONGITUDE", "CLOCK TZ", "SHOW TIMES", "TIME", "DATE (UT)", "TIME (UT)",
-                                      "DUT1", "WIND FROM", "WIND KN" };
+                                      "WIND FROM", "WIND KN", "DUT1" };
 static const char *FHELP[F_COUNT] = { "LATITUDE as DD.MMm (26.30 = 26" SYM_DEG "30'), +/- south", "LONGITUDE as DDD.MMm (050.10 = 50" SYM_DEG "10'), +/- west", "CLOCK TZ: the clock - UT, hours (+3 Saudi Arabia)",
                                       "SHOW TIMES: LOCAL or UT; ENTER, or +/- on any page", "TIME: the clock (LIVE) or a FIXED one; ENTER switches",
                                       "DATE (UT) of the fixed time: YYYY.MMDD", "TIME (UT) of the fixed time: HH.MM",
-                                      "DUT1 = UT1 - UTC, seconds (the web page's Almanac gets it from IERS)", "WIND FROM, degrees true (FLOW, DP OPS)", "WIND KN, knots (FLOW, DP OPS)" };
+                                      "WIND FROM, degrees true (FLOW, DP OPS)", "WIND KN, knots (FLOW, DP OPS)", "DUT1 = UT1 - UTC, seconds (the web page's Almanac gets it from IERS)" };
 
 static void field_text(int f, char *s) {
   Cfg *c = &N->cfg;
@@ -334,6 +335,7 @@ void cfg_save(void) {
                c->south, c->gc, c->lt);
   o += sprintf(o, "DPWX %d %d %.1f %.2f %.1f %.1f %.1f\n", c->dcauto, c->dsauto, c->dcset, c->dckn, c->dsfrom, c->dhs, c->dtp);
   o += sprintf(o, "DUT1 %.3f\n", c->dut1);
+  o += sprintf(o, "USB %d\n", usb_streams());
   for (int i = 0; i < c->nfiles; i++) o += sprintf(o, "FILE %s\n", c->files[i]);
   gps_cfg_write(o);
   sys_disk_write_enable(1);
@@ -366,6 +368,7 @@ static void cfg_load(void) {
     else if (!strncmp(l, "SOUTH ", 6)) c->south = atoi(l + 6);
     else if (!strncmp(l, "GC ", 3)) c->gc = atoi(l + 3);
     else if (!strncmp(l, "LT ", 3)) c->lt = atoi(l + 3) != 0;
+    else if (!strncmp(l, "USB ", 4)) usb_streams_set(atoi(l + 4));
     else if (!strncmp(l, "DUT1 ", 5)) { double v = atof(l + 5); if (fabs(v) <= 0.9) c->dut1 = v; }
     else if (!strncmp(l, "DPWX ", 5)) sscanf(l + 5, "%d %d %lf %lf %lf %lf %lf", &c->dcauto, &c->dsauto, &c->dcset, &c->dckn, &c->dsfrom, &c->dhs, &c->dtp);
     else if (!strncmp(l, "FILE ", 5) && c->nfiles < 4) { strncpy(c->files[c->nfiles], l + 5, 39); c->files[c->nfiles++][39] = 0; }
@@ -473,9 +476,9 @@ static void draw_info(void) {
 static const char *MENUS[6][6] = {
   { "ALMAN", "SPLIT", "SKY", "ALLSK", "MOON", ">>" },
   { "ANIM", "T&F", "TIDE", "ROUTE", "ZONES", ">>" },
-  { "SET", "FILES", "INFO", "DP", "USB", ">>" },
+  { "SET", "GPSSET", "USB", "FILES", "INFO", ">>" },    /* the settings, together */
   { "ADD", "EDIT", "DEL", "RL/GC", "HERE", ">>" },
-  { "FIX", "SATS", "NAV", "BOW", "GPSSET", ">>" },
+  { "FIX", "SATS", "NAV", "BOW", "DP", ">>" },
   { "WPTS", "LOAD", "SAVE", "NEW", "CMPS", ">>" },            /* your waypoints, the routes' library (/NAV47/ROUTES) */
 };
 static const char *FILE_MENU[6] = { "TID", "FLW", "CLEAR", "WPTS", "LOAD", "BACK" };
@@ -510,6 +513,7 @@ static void view_almanac_now(void) {
 /*  What the GPS pages borrow (navctx.h)                              */
 /* ------------------------------------------------------------------ */
 double nav_ut(void) { return ut_now(); }
+double nav_ut_real(void) { double gj; return gps_ut(&gj) ? gj : clock_jd_local() - N->cfg.tz / 24.0; }
 double nav_tz_shown(void) { return show_tz(); }
 void nav_header(const char *name) { header(name); }
 void nav_pos(double *lat, double *lon) { *lat = N->cfg.lat; *lon = N->cfg.lon; }
@@ -632,7 +636,7 @@ static void redraw(void) {
     }
   if (page != PG_ROUTE && menu_page == 3) menu_page = 0;
   CHART_MENU[4] = chart_live ? "NAV" : "PLAN";
-  MENUS[2][4] = usbview_is_on() ? "USB*" : "USB";
+  MENUS[2][2] = usbview_is_on() ? "USB*" : "USB";
   MENUS[0][2] = page == PG_VSKY ? "SKY2" : "SKY";
   CHART_MENU[3] = chart_globe ? "MERC" : "GLOBE";
   VOY_MENU[0] = voy_play ? "PAUSE" : "PLAY";
@@ -753,16 +757,17 @@ static void softkey(int fn) {
   case 9: go(PG_ROUTE); menu_page = 3; break;
   case 10: go(PG_ZONES); break;
   case 12: go(PG_SET); sel_field = 0; break;
-  case 13: go(PG_FILES); N->msg[0] = 0; break;
-  case 14: go(PG_INFO); break;
-  case 15: go(PG_DP); dp_enter(); break;                              /* DP OPS */
-  case 16: if (usbview_is_on()) usbview_off(); else usbview_on(); go(PG_INFO); break;   /* INFO shows the state */
+  case 13: go(PG_GSET); break;                                        /* GPS SET (also 0 on FIX) */
+  case 14: if (usbview_is_on()) usbview_off(); else usbview_on(); go(PG_INFO); break;   /* INFO shows the state */
+  case 15: go(PG_FILES); N->msg[0] = 0; break;
+  case 16: go(PG_INFO); break;
   case 18: route_insert(N->nwp ? N->wlat[wp_cur] : N->cfg.lat, N->nwp ? N->wlon[wp_cur] : N->cfg.lon); wp_start_edit(); wp_new = 1; break;
   case 19: wp_new = 0; wp_start_edit(); break;
   case 20: route_delete(); route_save(); break;
   case 21: N->cfg.gc = (N->cfg.gc + 1) % 3; route_save(); break;
   case 22: route_insert(N->cfg.lat, N->cfg.lon); route_save(); break;
-  case 24: case 25: case 26: case 27: case 28: go(PG_GFIX + fn); menu_page = 4; break;   /* FIX SATS NAV BOW GPSSET */
+  case 24: case 25: case 26: case 27: go(PG_GFIX + fn); menu_page = 4; break;   /* FIX SATS NAV BOW */
+  case 28: go(PG_DP); dp_enter(); break;                              /* DP OPS */
   case 30: wpdb_back = page == PG_WPDB ? PG_ROUTE : page; wpdb_open(0); go(PG_WPDB); break;   /* WPTS */
   case 31: rlib_load(); wait_for_key_release(-1); go(PG_ROUTE); menu_page = 5; break;   /* LOAD a route */
   case 32: go(PG_ROUTE); menu_page = 5; rlib_save_start(); break;               /* SAVE it by name */
@@ -773,6 +778,55 @@ static void softkey(int fn) {
 
 void step_time(double hours) { toff += hours; }
 
+/* SHIFT 0: DMCP's setup, with NAV47's USB serial console (the screen, the GPS's NMEA in and out, DMCP's streams) */
+#define MI_N_USB      2
+#define MI_N_SCREEN   3
+#define MI_N_NMEAIN   4
+#define MI_N_NMEAOUT  5
+#define MI_N_KEYS     6
+#define MI_N_PRINTF   7
+#define MI_N_IR       8
+static const uint8_t setup_mid[] = { MI_SET_TIME, MI_SET_DATE, MI_BEEP_MUTE, MI_SLOW_AUTOREP, MI_MSC, MI_N_USB,
+                                     MI_SYSTEM_ENTER, 0 };
+static const smenu_t SETUP_MENU = { "NAV47 Setup", setup_mid, NULL, NULL };
+static const uint8_t usb_mid[] = { MI_N_SCREEN, MI_N_NMEAIN, MI_N_NMEAOUT, MI_N_KEYS, MI_N_PRINTF, MI_N_IR, 0 };
+static const smenu_t USB_MENU = { "USB serial console", usb_mid, NULL, NULL };
+
+static int setup_run(uint8_t id) {
+  switch (id) {
+  case MI_N_USB: return handle_menu(&USB_MENU, MENU_ADD, 0);
+  case MI_N_SCREEN: if (usbview_is_on()) usbview_off(); else usbview_on(); return 0;
+  case MI_N_NMEAIN: gps_io_switch(0); return 0;
+  case MI_N_NMEAOUT: gps_io_switch(1); return 0;
+  case MI_N_KEYS: case MI_N_PRINTF: case MI_N_IR: usb_streams_set(usb_streams() ^ (1 << (id - MI_N_KEYS))); return 0;
+  }
+  return run_menu_item_sys(id);
+}
+static const char *setup_line(uint8_t id, char *s, const int len) {
+  (void)len;
+  switch (id) {
+  case MI_N_USB: return "USB serial console >";
+  case MI_N_SCREEN: return opt_str(s, "Screen to the PC", usbview_is_on());
+  case MI_N_NMEAIN: return opt_str(s, "GPS: NMEA in (ch 2)", gps_io(0));
+  case MI_N_NMEAOUT: return opt_str(s, "GPS: NMEA out (ch 2)", gps_io(1));
+  case MI_N_KEYS: return opt_str(s, "Send keys", (usb_streams() & USB_SEND_KEYS) != 0);
+  case MI_N_PRINTF: return opt_str(s, "Send printf", (usb_streams() & USB_SEND_PRINTF) != 0);
+  case MI_N_IR: return opt_str(s, "Send IR printer", (usb_streams() & USB_SEND_IR) != 0);
+  }
+  return NULL;
+}
+static void setup_menu(void) {
+  run_menu_item_app = setup_run;
+  menu_line_str_app = setup_line;
+  SET_ST(STAT_MENU);
+  handle_menu(&SETUP_MENU, MENU_RESET, 0);
+  CLR_ST(STAT_MENU);
+  run_menu_item_app = NULL;
+  menu_line_str_app = NULL;
+  wait_for_key_release(-1);
+  cfg_save();
+}
+
 static void handle_key(int key) {
   if (page == PG_ROUTE && rlib_active() && key != KEY_SHIFT) { rlib_key(key); return; }
   if (key == KEY_SHIFT) { shift = !shift; return; }
@@ -781,15 +835,7 @@ static void handle_key(int key) {
     if (key == KEY_EXIT) { cfg_save(); SET_ST(STAT_PGM_END); return; }
     if (key == KEY_ENTER && page == PG_PLAN) { plan_msg[0] = 0; plan_nmea(); return; }
     if (key == KEY_F4 && page == PG_ROUTE && menu_page == 3) { leg_sail_cycle(wp_cur); return; }   /* SHIFT RL/GC: the cursor's leg */
-    if (key == KEY_0) {
-      static const uint8_t mid[] = { MI_SET_TIME, MI_SET_DATE, MI_BEEP_MUTE, MI_SLOW_AUTOREP, MI_MSC, MI_SYSTEM_ENTER, 0 };
-      static const smenu_t MID = { "NAV47 Setup", mid, NULL, NULL };
-      SET_ST(STAT_MENU);
-      handle_menu(&MID, MENU_RESET, 0);
-      CLR_ST(STAT_MENU);
-      wait_for_key_release(-1);
-      return;
-    }
+    if (key == KEY_0) { setup_menu(); return; }
   }
   if (IS_GPS(page) && gps_editing()) { gps_key(page - PG_GFIX, key); return; }
   if (page == PG_GCOMP || page == PG_GDEV) {                 /* COMPASS, CARD: their keys (the softkeys unless typing) */
@@ -983,6 +1029,7 @@ void program_main(void) {
         cfg_save();
         usbview_off();
         gpsin_off();
+        nmeaout_off();
         lcd_set_buf_cleared(0);
         draw_power_off_image(1);
         LCD_power_off(0);

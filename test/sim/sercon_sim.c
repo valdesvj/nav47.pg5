@@ -1,6 +1,6 @@
 /* sercon_sim.c - the PC simulator's DMCP5 3.58 serial console, as the data sheet describes it: with SERIO_SEND_LCD
  * on, each refresh sends the rows that differ from the ones last sent, on channel 0 into ./acm.out:
- *   0x10 "L <yy>" + the 50 bytes of the row packed 7 bits a byte (LSB first, top bit set) + '\n'
+ *   0x10 "L <yy> " + the 50 bytes of the row packed 7 bits a byte (LSB first, top bit set) + '\n'
  * yy: two upper-case hex digits, the top screen row is 239; pixel x in byte 49 - x/8, bit 7 - x%8, dark = 0 (the
  * line buffer's own bytes 2..51, lcd_line_addr). HOSTL in the key script: every row unsent, the program gets
  * key 77, its lcd_forced_refresh() then sends every non-blank row. tools/dm42view.py acm.out shows it. */
@@ -91,8 +91,8 @@ void sim_lcd_out(int forced) {
     if (sent_ok[y] && !memcmp(sent[y], d, 50)) continue;
     if (!sent_ok[y] && blank) { memcpy(sent[y], d, 50); sent_ok[y] = 1; continue; }   /* "every non-blank row" */
     memcpy(sent[y], d, 50); sent_ok[y] = 1;
-    char line[4 + 58 + 1];
-    int n = sprintf(line, "L %02X", LCD_Y - 1 - y);
+    char line[5 + 58 + 1];
+    int n = sprintf(line, "L %02x ", LCD_Y - 1 - y);      /* as DMCP5 3.58 sends it (measured): lower case, a space */
     for (int j = 0; j < 58; j++) {             /* 400 bits, 7 a byte, least significant first */
       int v = 0;
       for (int k = 0; k < 7; k++) {

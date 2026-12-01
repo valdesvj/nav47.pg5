@@ -15,8 +15,10 @@ engines, compiled to WebAssembly with the DM42n program itself in one file, `web
 | **GPS** | a GPS (or the ship's NMEA through a USB adapter) read by Chrome's Web Serial, a log replayed, or a demo: the fix and its quality (DGPS), the satellites in the sky and their signals, SOG COG HDG STW, set and drift, the last sentences; *the DR follows the GPS*; to the Calculator tab's program (its FIX SATS NAV BOW pages, its input on; *Open on the calculator*) and, as the bridge, to the DM42n over USB |
 | **Route · Live** | with the GPS (the GPS tab: a GPS, a log, or the **Demo**, which sails your route 1 to 60 times faster): the route monitored by the calculator's own passage engine (src/passage.c): **TO** the next point and waypoint, BRG DTG CTS, the next leg, **ETA** to the next waypoint and the final one, the **XTE** bar with its limits (steer to port / starboard), SOG COG HDG STW, **set and drift**, your three nearest objects with their **CPA**; the next leg at the arrival circle or by hand (Prev / Next / Start); DR when the fix is lost (the gyro and the log, or a DR speed); the alarms with a beep (OFF TRACK, WAYPOINT, ARRIVED, ZONE AHEAD, IN THE ZONE, NO FIX, MOB); **MOB**. On the chart: the Mermaid Asiana and her moving wake, her track, the XTE limits, the next point's arrival circle, FOLLOW. The **Bow view**: over her bow from the helideck, the route a lane to the horizon (its edges the XTE limits), the waypoints' flags, your platforms as jackets and decks in perspective with their zones, the Sun and the Moon at their bearings, TURN AHEAD |
 | **Calculator** | the DM42n program itself, every page, the keys clicked or typed; *To the calculator* on the Route tab sends the plan to it |
+| **⚙ Settings** | the page's settings together: the times (UT or ZT), the position (Auto from the GPS, or Manual), a larger text, Night, the GPS's state; your data in this browser, with a backup to a file, read back, or forgotten |
 
-The top: **Now** (the clock) or a fixed UT, the **DR**, the times in **UT** or **ZT** (the DR's zone).
+The top: **Now** (the clock) or a fixed UT, the **DR**, **☾ Night**. A route's own planning settings (sailing,
+ellipsoid, split, the zones' clearance) stay on the Route card, next to the chart.
 
 ## ROUTE.TXT: the web and the calculator
 

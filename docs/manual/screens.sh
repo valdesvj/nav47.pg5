@@ -59,17 +59,17 @@ shot calc_voyage    F6 F4 RUN F5 RUN WAIT:3000 RUN
 shot calc_eta       F6 F4 RUN F5 RUN F4
 shot calc_zones     F6 F5
 shot calc_set       F6 F6 F1
-shot calc_files     F6 F6 F2
-shot calc_wpts      F6 F6 F2 F4
-shot calc_dp        F6 F6 F4 WAIT:500
-shot calc_abs       F6 F6 F4 WAIT:500 DOT WAIT:300
+shot calc_files     F6 F6 F4
+shot calc_wpts      F6 F6 F4 F4
+shot calc_dp        $G F5 WAIT:500
+shot calc_abs       $G F5 WAIT:500 DOT WAIT:300
 shot gps_fix        $G F1 $(w 25)
 shot gps_sats       $G F1 $(w 20) F2 0
 shot gps_nav        $G F3 $(w 1200) ENTER WAIT:300
 shot gps_bow        $G F3 $(w 1720) ENTER F4 WAIT:250
 shot gps_chart      $G F3 $(w 1735) ENTER 0 WAIT:250 7
 shot gps_dr         $G F1 $(w 1525) ENTER WAIT:300
-shot gps_set        $G F5
+shot gps_set        F6 F6 F2 DOWN
 shot calc_compass   $G F1 $(w 25) ENTER WAIT:300 DOWN DOWN DOWN DOWN DOWN ENTER 1 4 0 DOT 8 ENTER DOWN ENTER 4 5 ENTER DOWN ENTER 4 1 ENTER WAIT:200
 shot calc_devcard   $G F1 $(w 5) ENTER WAIT:300 F5 WAIT:300
 shot gps_mob        $G F3 $(w 900) RUN $(w 3)

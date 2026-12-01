@@ -22,7 +22,7 @@ TIDE47_TEST ?= $(if $(TIDE47),$(TIDE47),../tide47)
 
 USB ?= sercon
 # the GPS: NMEA, the position (GPS / DR), the passage, the pages, your objects
-GPS_SRC = src/nmea.c src/navfix.c src/passage.c src/gpsui.c src/objects.c src/wpdb.c src/alpha.c src/bmp.c src/ports.c src/wmm.c src/wmmdata.c src/compass.c src/compass_ui.c
+GPS_SRC = src/nmea.c src/nmeaout.c src/navfix.c src/passage.c src/gpsui.c src/objects.c src/wpdb.c src/alpha.c src/bmp.c src/ports.c src/wmm.c src/wmmdata.c src/compass.c src/compass_ui.c
 C_INCLUDES += -Idmcp -Isrc -Isrc/usb -Ithird_party/tinyusb/src
 C_SOURCES  += dmcp/sys/pgm_syscalls.c
 ASM_SOURCES = dmcp/startup_pgm.s
@@ -33,11 +33,10 @@ C_SOURCES += src/main.c src/tide_ui.c src/route_ui.c src/dp_ui.c src/astro.c src
 ifeq ($(USB),sercon)
 # the screen through DMCP5 3.58's serial console: DMCP streams the LCD (tools/dm42view.py)
 C_SOURCES += src/sercon.c
-C_DEFS += -DPLATFORM_IFC_VER=18
 else
 # DMCP5's serial console played over our own TinyUSB port (src/usb/usbcon.c): the same src/sercon.c, the same stream
 TUSB = third_party/tinyusb/src
-C_DEFS += -DSERCON_TINYUSB
+C_DEFS += -DSERCON_TINYUSB -DPLATFORM_IFC_VER=17
 C_SOURCES += src/sercon.c src/usb/usbcon.c src/usb/tport.c src/usb/usb_desc.c \
              $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c $(TUSB)/device/usbd.c $(TUSB)/class/cdc/cdc_device.c \
              $(TUSB)/portable/synopsys/dwc2/dcd_dwc2.c $(TUSB)/portable/synopsys/dwc2/dwc2_common.c
@@ -133,6 +132,8 @@ test-gps: | $(BUILD_DIR)
 	$(PYTHON) test/nmea/make_log.py $(BUILD_DIR)/passage.nmea
 	gcc -std=gnu11 -Wall -Wextra -O1 -Isrc -o $(BUILD_DIR)/nmea_test test/nmea_test.c src/nmea.c src/navfix.c -lm
 	$(BUILD_DIR)/nmea_test $(BUILD_DIR)/passage.nmea
+	gcc -std=gnu11 -Wall -Wextra -O1 -Isrc -o $(BUILD_DIR)/nmeaout_test test/nmeaout_test.c src/nmeaout.c src/nmea.c -lm
+	$(BUILD_DIR)/nmeaout_test
 	gcc -std=gnu11 -Wall -Wextra -O1 -Isrc -I$(GEO47_DIR) -o $(BUILD_DIR)/passage_test test/passage_test.c src/passage.c $(GEO47_SRC) -lm
 	$(BUILD_DIR)/passage_test > $(BUILD_DIR)/passage_out.txt
 	$(PYTHON) test/passage_verify.py $(BUILD_DIR)/passage_out.txt

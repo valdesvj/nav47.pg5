@@ -16,6 +16,8 @@ int  gps_editing(void);                   /* typing in a field (the EDIT menu) *
 void gps_cfg_write(char *o);              /* NAV47.CFG lines */
 int  gps_cfg_line(const char *l);         /* 1 = a GPS line */
 void gps_start(void);                     /* after the CFG: the input on if it was */
+int  gps_io(int out);                     /* NMEA INPUT (0) / NMEA OUTPUT (1): on */
+void gps_io_switch(int out);              /* switch one of them (GPS SET, SHIFT 0 > USB serial console) */
 int  gps_ut(double *jd);                  /* UT from the GPS (GPS SET: UT GPS on, a fresh time): 1 */
 int  gps_live(double *lat, double *lon, double *hdg);   /* the vessel's position (GPS or DR): 1 */
 int  gps_bar(double *lat, double *lon, const char **tag);   /* the top bar: the input on (or DR ONLY), GPS or DR: 1, its source */

@@ -11,6 +11,12 @@ void gpsin_off(void);
 int  gpsin_is_on(void);
 int  gpsin_line(char *buf, int n);   /* the next sentence without its CR LF: its length, 0 none waiting */
 void gpsin_counts(int *lines, int *ovf);
+/* NMEA out on channel 2 (GPS SET > NMEA OUTPUT): a GPS for any program on the PC; each line gets its CR LF */
+int  nmeaout_on(void);               /* 1 = on */
+void nmeaout_off(void);
+int  nmeaout_is_on(void);
+int  nmeaout_line(const char *s);    /* 1 sent, 0 no PC listening, -1 off */
+int  nmeaout_count(void);            /* the lines sent */
 int  usb_any_on(void);               /* the screen to the PC or the GPS: the USB runs (no sleep in the TinyUSB build) */
 
 #endif

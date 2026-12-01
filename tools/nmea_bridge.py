@@ -12,7 +12,7 @@ the sentences NAV47 uses and paces them.
     python3 tools/nmea_bridge.py --gpsd localhost:2947                   # gpsd's NMEA
     python3 tools/nmea_bridge.py --file log.nmea                         # a log, at its own pace (test/nmea/make_log.py)
     python3 tools/nmea_bridge.py --serial /dev/ttyUSB0 --serial /dev/ttyUSB1:38400   # the GPS and the gyro: several inputs
-    ... --calc /dev/ttyACM0       the calculator (default: the DM42n found in /dev/serial/by-id)
+    ... --calc /dev/ttyACM0       the calculator (default: the DM42n found by name or by USB ID 0483:5740)
     ... --print                   show what goes (no calculator: --calc -)
     ... --tee 10111               the calculator's channel 3 (NAV47's own NMEA) to UDP port 10111 (broadcast)
 
@@ -109,8 +109,26 @@ def file_lines(path):
 
 
 def find_calc():
-    found = sorted(glob.glob("/dev/serial/by-id/*SwissMicros*") + glob.glob("/dev/serial/by-id/*DM42*"))
-    return found[0] if found else "/dev/ttyACM0"
+    """The calculator's port: a /dev/serial/by-id name with SwissMicros or DM42 (the TinyUSB build); else the ttyACM
+    with the ST virtual COM port ID 0483:5740, which DMCP5 3.58's serial console has (no SwissMicros in its names);
+    else /dev/ttyACM0. With several 0483:5740 ports (other STM32 boards) the first is taken: give the port then."""
+    import glob, os
+    found = sorted(glob.glob('/dev/serial/by-id/*SwissMicros*') + glob.glob('/dev/serial/by-id/*DM42*'))
+    if found:
+        return found[0]
+    st = []
+    for tty in sorted(glob.glob('/sys/class/tty/ttyACM*')):
+        dev = os.path.realpath(os.path.join(tty, 'device', '..'))    # the USB device above the interface
+        try:
+            ids = tuple(open(os.path.join(dev, f)).read().strip().lower() for f in ('idVendor', 'idProduct'))
+        except OSError:
+            continue
+        if ids == ('0483', '5740'):
+            st.append('/dev/' + os.path.basename(tty))
+    if len(st) > 1:
+        sys.stderr.write('several STM32 serial ports (%s): taking %s; give the port to choose\n' % (', '.join(st), st[0]))
+    return st[0] if st else '/dev/ttyACM0'
+
 
 
 def main():

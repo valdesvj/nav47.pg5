@@ -9,7 +9,7 @@ The GPS pages have their own manual: [2. The GPS](02-gps.md).
 - [Tides and streams](#tides-and-streams): T&F, TIDE
 - [Passage planning](#passage-planning): ROUTE, WPTS, PLAN, CHART, VOYAGE, ETA
 - [ZONES](#zones)
-- [SET, FILES, INFO, USB](#set-files-info-usb)
+- [The settings row: SET, GPSSET, USB, FILES, INFO](#the-settings-row-set-gpsset-usb-files-info)
 - [DP OPS and ABS SKP](#dp-ops-and-abs-skp)
 - [Your files](#your-files)
 
@@ -36,11 +36,12 @@ The soft keys **F1–F6** follow the menu at the bottom of the screen. **`>>`** 
 |---|---|---|---|---|---|
 | 1 | ALMAN | SPLIT | SKY | ALLSK | MOON |
 | 2 | ANIM | T&F | TIDE | ROUTE | ZONES |
-| 3 | SET | FILES | INFO | DP | USB |
-| 4 | FIX | SATS | NAV | BOW | GPSSET |
+| 3 | SET | GPSSET | USB | FILES | INFO |
+| 4 | FIX | SATS | NAV | BOW | DP |
 | 5 | WPTS | LOAD | SAVE | NEW | CMPS |
 
-On ROUTE another row edits the route: ADD, EDIT, DEL, RL/GC, HERE.
+Row 3 holds **the settings, together**: SET (position, time, wind, DUT1), GPSSET (the GPS's), USB (the screen to your
+computer), FILES (tide files) and INFO. On ROUTE another row edits the route: ADD, EDIT, DEL, RL/GC, HERE.
 
 Row 5, your routes (`/NAV47/ROUTES/`): **WPTS** your waypoints' list; **LOAD** a route from the list of files (it
 becomes the route, `/NAV47/ROUTE.TXT`); **SAVE** the route by name (up to 8 letters, digits, `-`, typed as in WPTS:
@@ -53,7 +54,7 @@ theirs (`NAME` in ROUTE.TXT).
 | **+/−** | all times in UT or local time (LT); saved |
 | **EXIT** | back (to ALMANAC from a main page) |
 | **SHIFT EXIT** | power off; the settings are saved in `/NAV47/NAV47.CFG` |
-| **SHIFT 0** | DMCP setup: time, date, beep, USB disk, system |
+| **SHIFT 0** | DMCP setup: time, date, beep, USB disk, **USB serial console** (below), system |
 
 **The top bar** on every page: the date and time (LT or UT) on the left, the page's name in the middle, the position
 on the right. The position is SET's, the one every page computes with. While the GPS runs a small tag goes before
@@ -233,20 +234,27 @@ calculator (the IANA rules), and the cities of that zone.
 
 ---
 
-## SET, FILES, INFO, USB
+## The settings row: SET, GPSSET, USB, FILES, INFO
 
 | | |
 |---|---|
 | ![SET](img/calc_set.png) | ![FILES](img/calc_files.png) |
-| **SET**: your position, the clock's zone, UT or local times, LIVE or FIXED time, **DUT1**, the wind (for FLOW and DP). **8 2** a field, **ENTER** edit; the help of the chosen field at the bottom. | **FILES**: load tide stations (**TID**) and a FLOW atlas (**FLW**) from `/NAV47/TIDES/`; **CLEAR** forgets them; **WPTS** your waypoints; **LOAD** reads your files in `/NAV47/` again. The page lists, in rows: the tide regions built in and loaded, the stream atlas, your objects and waypoints, the pictures. |
+| **SET**: your position, the clock's zone, UT or local times, LIVE or FIXED time, the wind (for FLOW and DP), and last **DUT1** (rarely changed). **8 2** a field, **ENTER** edit; the help of the chosen field at the bottom. | **FILES**: load tide stations (**TID**) and a FLOW atlas (**FLW**) from `/NAV47/TIDES/`; **CLEAR** forgets them; **WPTS** your waypoints; **LOAD** reads your files in `/NAV47/` again. The page lists, in rows: the tide regions built in and loaded, the stream atlas, your objects and waypoints, the pictures. |
 
 **DUT1** (UT1 − UTC, seconds, −0.9 to +0.9): the clock is UTC, and the almanac is computed at UT1 = UTC + DUT1
 (0.1 s moves every GHA 1.5″). Get today's value on the web page's Almanac tab (**From IERS**) and type it here;
 the time signals broadcast it to 0.1 s. Sights timed by GPS or a UTC clock: the IERS value. To check against the
 Nautical Almanac at a tabulated time: 0, since its argument is already UT1.
 
-**INFO**: about the program, the data compiled in, the USB state. **USB**: the calculator's screen on your
-computer (`python3 tools/dm42view.py`), and the serial console the GPS uses.
+**GPSSET**: the GPS's settings, NMEA in and out ([the GPS manual](02-gps.md#gpsset)). **INFO**: about the program, the
+data compiled in, the USB state. **USB**: the calculator's screen on your computer (`python3 tools/dm42view.py`), and
+the serial console the GPS uses.
+
+**SHIFT 0 → USB serial console** has the USB's switches together, each with its check box: *Screen to the PC*, *GPS:
+NMEA in (ch 2)*, *GPS: NMEA out (ch 2)*, and DMCP's own streams while NAV47 has the console on (*Send keys*, *Send
+printf*, *Send IR printer*). They are kept in `NAV47.CFG`. NAV47 needs DMCP5 3.58 for its console (`build/NAV47.pg5`);
+`build/tinyusb/NAV47.pg5` runs on any DMCP5. On the PC the calculator is found by name, or by DMCP5 3.58's USB ID
+0483:5740 ("STM32 USB Device").
 
 ---
 

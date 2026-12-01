@@ -7,6 +7,7 @@
 #include "views.h"
 
 double nav_ut(void);                       /* the UT shown (JD) */
+double nav_ut_real(void);                  /* the UT now (JD): the GPS's, else the clock's; never a fixed time */
 double nav_tz_shown(void);                 /* hours added for the times shown (0: UT) */
 void   nav_header(const char *name);       /* the top bar */
 void   nav_pos(double *lat, double *lon);  /* SET's position */
