@@ -22,6 +22,7 @@
 #include "navfix.h"
 #include "passage.h"
 #include "gpsin.h"
+#include "nmeaout.h"
 #include "gpsui.h"
 #include "navctx.h"
 #include "wmm.h"
@@ -37,14 +38,14 @@
 /* an XTE in nm: 2 decimals under 10 nm (the limits are tenths), 1 above (an ocean leg: 1496.9) */
 static void fmt_xte(char *s, double v) { double a = fabs(v); sprintf(s, a < 10 ? "%.2f" : "%.1f", a); }
 enum { A_XTE = 1, A_ARR = 2, A_FINAL = 4, A_ANCHOR = 8, A_LOST = 16, A_MOB = 32, A_ZONE = 64, A_CPA = 128 };
-enum { S_INPUT, S_MODE, S_FOLLOW, S_UT, S_TIMEOUT, S_DRCRS, S_DRKN, S_XTE, S_ARR, S_ADV, S_ANCR, S_ALARMS, S_MOB, S_N };
+enum { S_INPUT, S_OUTPUT, S_MODE, S_FOLLOW, S_UT, S_TIMEOUT, S_DRCRS, S_DRKN, S_XTE, S_ARR, S_ADV, S_ANCR, S_ALARMS, S_MOB, S_N };
 
 typedef struct {
   GpsState g;
   NavFix   f;
   Passage  p;
   NavFixCfg fc;
-  int      input, follow, use_ut, alarms;
+  int      input, output, follow, use_ut, alarms;   /* output: NMEA out on channel 2 */
   double   anc_r;                          /* m */
   float    tla[TRAIL], tlo[TRAIL];         /* the track: a point every 10 s (ring) */
   int      tn, th;
@@ -83,15 +84,15 @@ int gps_init(void) {
 
 void gps_cfg_write(char *o) {
   if (!P) return;
-  sprintf(o, "GPS %d %d %d %d %d %.1f %.2f %d\nPSG %.3f %.3f %d %.0f\n", P->input, P->fc.mode, P->follow, P->use_ut,
-          P->fc.timeout, P->fc.dr_crs, P->fc.dr_kn, P->alarms, P->p.xte_lim, P->p.arr_r, P->p.auto_adv, P->anc_r);
+  sprintf(o, "GPS %d %d %d %d %d %.1f %.2f %d %d\nPSG %.3f %.3f %d %.0f\n", P->input, P->fc.mode, P->follow, P->use_ut,
+          P->fc.timeout, P->fc.dr_crs, P->fc.dr_kn, P->alarms, P->output, P->p.xte_lim, P->p.arr_r, P->p.auto_adv, P->anc_r);
 }
 
 int gps_cfg_line(const char *l) {
   if (!P) return 0;
   if (!strncmp(l, "GPS ", 4)) {
-    sscanf(l + 4, "%d %d %d %d %d %lf %lf %d", &P->input, &P->fc.mode, &P->follow, &P->use_ut, &P->fc.timeout,
-           &P->fc.dr_crs, &P->fc.dr_kn, &P->alarms);
+    sscanf(l + 4, "%d %d %d %d %d %lf %lf %d %d", &P->input, &P->fc.mode, &P->follow, &P->use_ut, &P->fc.timeout,
+           &P->fc.dr_crs, &P->fc.dr_kn, &P->alarms, &P->output);   /* output: none in an older NAV47.CFG (0) */
     if (P->fc.mode < 0 || P->fc.mode > POS_OFF) P->fc.mode = POS_AUTO;
     return 1;
   }
@@ -104,8 +105,17 @@ int gps_cfg_line(const char *l) {
 
 void gps_start(void) {
   if (P && P->input && !gpsin_on()) P->input = 0;
+  if (P && P->output && !nmeaout_on()) P->output = 0;
   static int pics;
   if (!pics) { pics = 1; gps_pics_load(NULL, 0); }
+}
+
+int gps_io(int out) { return P ? (out ? P->output : P->input) : 0; }
+void gps_io_switch(int out) {
+  if (!P) return;
+  if (!out) { if (P->input) { gpsin_off(); P->input = 0; } else P->input = gpsin_on(); }
+  else if (P->output) { nmeaout_off(); P->output = 0; }
+  else P->output = nmeaout_on();
 }
 
 int gps_ut(double *jd) {
@@ -181,6 +191,44 @@ static void alarms_step(uint32_t now) {
   P->alarm = a;
 }
 
+/* NMEA OUTPUT: this second's sentences on channel 2, as a GPS sends them (the position NAV47 uses: GPS, DR, SET's) */
+static void nmea_out(const route_t *R) {
+  const NavFix *f = &P->f;
+  const GpsState *g = &P->g;
+  NmeaOutIn o;
+  memset(&o, 0, sizeof o);
+  o.jd = nav_ut_real();
+  uint32_t now = sys_current_ms();
+  double gj;                                             /* a fresh GPS time: its own (as a GPS would send it) */
+  if (g->utc_ms && now - g->utc_ms < 5000 && nmea_jd(g, &gj)) o.jd = gj + (now - g->utc_ms) / 86400000.0;
+  o.src = f->src == SRC_GPS ? (f->q == Q_DGPS || f->q == Q_RTK || f->q == Q_FLOAT ? NO_DGPS : NO_GPS) :
+          f->src == SRC_DR ? NO_DR : f->src == SRC_SET ? NO_SET : NO_NONE;
+  double la, lo;
+  const char *tag;
+  if (o.src == NO_DR && (!gps_bar(&la, &lo, &tag) || !strcmp(tag, "SET"))) o.src = NO_SET;   /* as the top bar: SET's */
+  if (o.src == NO_NONE) { nav_pos(&o.lat, &o.lon); o.src = NO_SET; } else { o.lat = f->lat; o.lon = f->lon; }
+  o.sog = f->sog; o.cog = f->cog; o.hdg = f->hdg;
+  o.magvar = g->magvar;
+  if (isnan(o.magvar)) { double yr = wmm_year(o.jd); if (wmm_valid(yr)) o.magvar = wmm_var(o.lat, o.lon, yr); }
+  o.nused = f->src == SRC_GPS ? g->nused : -1;
+  o.hdop = f->src == SRC_GPS ? g->hdop : NAN;
+  o.alt = f->src == SRC_GPS ? g->alt : NAN;
+  const Passage *p = &P->p;
+  if (R && p->active && !p->done && p->leg >= 1 && p->leg < R->n) {
+    o.rte = 1;
+    o.from_no = p->leg; o.to_no = p->leg + 1;              /* WP001 = the plan's first point */
+    o.to_lat = R->w[p->leg].lat; o.to_lon = R->w[p->leg].lon;
+    o.xte = p->xte; o.brg = p->brg; o.dtw = p->dtg; o.cts = p->cts;
+    o.arrived = p->dtg <= p->arr_r;
+    double a = NAN, d;
+    if (nav_ell()) { double az2; geod_inverse(nav_ell(), R->w[p->leg - 1].lat, R->w[p->leg - 1].lon, o.to_lat, o.to_lon, &d, &a, &az2); }
+    o.origin_brg = isnan(a) ? p->cts : a;
+  }
+  char s[NMEAOUT_MAX][NMEAOUT_LEN];
+  int n = nmeaout_build(s, &o);
+  for (int i = 0; i < n; i++) if (nmeaout_line(s[i]) <= 0) break;   /* nobody listening: the rest too */
+}
+
 int gps_poll(uint32_t now) {
   if (!P) return 0;
   char l[128];
@@ -218,6 +266,7 @@ int gps_poll(uint32_t now) {
   P->had_route = R != NULL && live;
   if (P->follow && live && (first || now - P->follow_ms >= 60000)) { nav_follow(P->f.lat, P->f.lon); P->follow_ms = now; }
   alarms_step(now);
+  if (P->output) nmea_out(R);
   return 1;
 }
 
@@ -468,7 +517,9 @@ static void draw_fix(void) {
     if (!(P->mob && row_used)) tiny(4, y + 33, s); }      /* (the MOB takes that row when the first is used) */
   int nl, no;
   gpsin_counts(&nl, &no);
-  sprintf(s, "%s  in %d  bad %lu  lost %d", P->input ? "USB NMEA ch 2" : "NMEA input off", nl, (unsigned long)g->n_bad, no);
+  if (P->output)                                        /* the output's count too: shorter, to leave room for the keys */
+    sprintf(s, "ch 2 %s %d bad %lu lost %d out %d", P->input ? "in" : "in OFF", nl, (unsigned long)g->n_bad, no, nmeaout_count());
+  else sprintf(s, "%s  in %d  bad %lu  lost %d", P->input ? "USB NMEA ch 2" : "NMEA input off", nl, (unsigned long)g->n_bad, no);
   tiny(2, BOT - LHT + 1, s);
   tiny_r(LCD_X - 2, BOT - LHT + 1, "7 anchor  R/S MOB  0 SET");
   alarm_bar();
@@ -973,15 +1024,16 @@ static void draw_bow(uint32_t frame) {
 }
 
 /* ------------------------------------------------------------------ GPS SET */
-static const char *SNAME[S_N] = { "NMEA INPUT", "POSITION", "SET FOLLOWS", "UT FROM GPS", "DR AFTER", "DR COURSE", "DR SPEED",
+static const char *SNAME[S_N] = { "NMEA INPUT", "NMEA OUTPUT", "POSITION", "SET FOLLOWS", "UT FROM GPS", "DR AFTER", "DR COURSE", "DR SPEED",
                                   "XTE LIMIT", "ARRIVAL", "NEXT LEG", "ANCHOR R", "ALARMS", "MOB" };
-static const char *SHELP[S_N] = { "USB ch 2, the bridge", "ENTER: AUTO DR OFF", "SET's position, a minute",
+static const char *SHELP[S_N] = { "USB ch 2, the bridge", "USB ch 2, as a GPS", "ENTER: AUTO DR OFF", "SET's position, a minute",
                                   "the clock stays", "s without a fix", "degrees, - gyro / COG", "kn, 0 log / SOG",
                                   "nm", "nm, the circle", "ENTER: AUTO MAN", "m", "the beeps", "ENTER clears" };
 
 static void set_text(int f, char *s) {
   switch (f) {
   case S_INPUT: strcpy(s, P->input ? "ON" : "OFF"); break;
+  case S_OUTPUT: strcpy(s, P->output ? "ON, every second" : "OFF"); break;
   case S_MODE: strcpy(s, P->fc.mode == POS_AUTO ? "AUTO (GPS, DR)" : P->fc.mode == POS_DR ? "DR ONLY" : "OFF (SET's)"); break;
   case S_FOLLOW: strcpy(s, P->follow ? "ON" : "OFF"); break;
   case S_UT: strcpy(s, P->use_ut ? "ON" : "OFF"); break;
@@ -1059,10 +1111,8 @@ static void set_key(int key) {
   else if (key == KEY_2 || key == KEY_DOWN) P->sel = (P->sel + 1) % S_N;
   else if (key == KEY_ENTER) {
     switch (P->sel) {
-    case S_INPUT:
-      if (P->input) { gpsin_off(); P->input = 0; }
-      else P->input = gpsin_on();
-      break;
+    case S_INPUT: gps_io_switch(0); break;
+    case S_OUTPUT: gps_io_switch(1); break;
     case S_MODE: P->fc.mode = (P->fc.mode + 1) % 3; break;
     case S_FOLLOW: P->follow ^= 1; P->follow_ms = 0; break;
     case S_UT: P->use_ut ^= 1; break;

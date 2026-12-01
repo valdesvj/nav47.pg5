@@ -1061,12 +1061,12 @@ function routeTab() {
     <div class="card" id="plancard"></div>
     </div><div>
     <div class="card" id="routecard"></div>
-    <div class="card" id="wpdbcard"></div>
-    <div class="card" id="portcard"></div>
     <div class="card" id="checkcard"></div>
     <div class="card" id="voycard"></div>
-    <div class="card" id="objcard"></div>
     <div class="card" id="cmpcard"></div>
+    <div class="card" id="wpdbcard"></div>
+    <div class="card" id="objcard"></div>
+    <div class="card" id="portcard"></div>
   </div></div>`;
   CH.cv = $("chart"); CH.g = CH.cv.getContext("2d");
   el.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => { S.tool = b.dataset.tool; tools(); });
@@ -1342,13 +1342,13 @@ function planCard() {
     const p = ROUTE.pts.find(q => Math.abs(q.lat - w.lat) < 1e-9 && Math.abs(q.lon - w.lon) < 1e-9), mine = !!(w.flags & 1);
     if (mine) ui++;
     const k = ui, wp = mine ? R.wps[k] : null, tag = p && p.off === "dep" ? " (dep.)" : p && p.off === "arr" ? " (arr.)" : "";
-    const name = mine && wp ? `<input class="name" data-pn="${k}" value="${esc(wp.name || "")}" style="width:7em">${tag}` : esc(p && !p.user ? "turn" : "split");
-    const pos = mine && wp ? `<td colspan="2"><input class="pos mono" data-pp="${k}" value="${FMT.pos(w.lat, w.lon)}"></td>` : `<td class="mono">${FMT.lat(w.lat)}</td><td class="mono">${FMT.lon(w.lon)}</td>`;
+    const name = mine && wp ? `<input class="name" data-pn="${k}" value="${esc(wp.name || "")}" style="width:${Math.min(22, Math.max(8, (wp.name || "").length + 2))}ch">${tag}` : esc(p && !p.user ? "turn" : "split");
+    const pos = mine && wp ? `<td><input class="pos mono" data-pp="${k}" value="${FMT.pos(w.lat, w.lon)}"></td>` : `<td class="mono" style="padding-left:9px">${FMT.pos(w.lat, w.lon)}</td>`;
     return `<tr class="${mine ? "" : "dim"}"><td>${i + 1}</td><td style="white-space:nowrap">${name}</td>${pos}
       <td class="num">${i ? FMT.crs(rows[i - 1].rl) : ""}</td><td class="num">${i ? FMT.nm(w.leg) : ""}</td><td class="num">${i ? FMT.nm(w.cum) : ""}</td>
       <td>${i ? w.kind : ""}${mine && k > 0 ? " " + legSel("data-pl", k, wp) : ""}${!mine ? ` <button class="small" data-pmk="${i}" title="make this point one of your waypoints (then move or rename it)">✎</button>` : ""}</td>
       <td class="num">${FMT.dt(etd + w.cum / NM / R.speed / 24, off)}</td></tr>`; }).join("");
-  el.innerHTML = `<h2>Plan</h2><div class="scroll" style="max-height:340px"><table><tr><th>WP</th><th>Name</th><th>Lat</th><th>Lon</th><th class="num">Steer</th><th class="num">Leg NM</th><th class="num">Cum NM</th><th>Sail</th><th class="num">ETA ${off ? "ZT" : "UT"}</th></tr>
+  el.innerHTML = `<h2>Plan <span class="meta">${rows.length} points · ${FMT.nm(rows[rows.length - 1].cum)} NM</span></h2><div class="scroll" style="max-height:60vh"><table class="sticky"><tr><th>WP</th><th>Name</th><th>Position</th><th class="num">Steer</th><th class="num">Leg NM</th><th class="num">Cum NM</th><th>Sail</th><th class="num">ETA ${off ? "ZT" : "UT"}</th></tr>
     ${body}</table></div>
     <div class="controls" style="margin-top:8px">${ROUTE.pts.some(p => !p.user) || R.wps.some(w => w.obj) ? `<button id="takeover" class="on" title="the planned points (round the zones) become your waypoints, named, untied from the objects: edit them freely; the planner stops">✎ Take over the plan</button>` : ""}<button id="xcsv">CSV</button><button id="xnmea">NMEA</button><button id="xgpx">GPX</button>
       <button id="xtxt">ROUTE.TXT</button><button id="xwpt" title="the route's waypoints for the calculator's list: /NAV47/WAYPTS.CSV">WAYPTS.CSV</button><button id="xcalc">To the calculator</button></div>
@@ -1504,9 +1504,10 @@ function objList() {
       <td><input class="num" style="width:4.5em" type="number" min="0" step="10" data-or="${o.id}" value="${o.r}" ${L}></td>
       <td style="white-space:nowrap"><input class="num" style="width:3.6em" data-oo="${o.id}" value="${o.orient ?? ""}" placeholder="—" ${L}><input class="mono" style="width:4.6em" data-os="${o.id}" ${L} value="${o.orient !== null && o.orient !== undefined ? (o.a === o.b ? o.a : o.a + "x" + o.b) : ""}" placeholder="${PLAT_SIZE}"></td>
       <td style="white-space:nowrap"><button class="small ${S.pass.from === o.id ? "on" : ""}" data-pf="${o.id}" title="the passage from it">From</button><button class="small ${S.pass.to === o.id ? "on" : ""}" data-pt="${o.id}" title="the passage to it">To</button><button class="small" data-ofrom="${o.id}" title="a waypoint at it (added to the route)">＋WP</button>${S.lock ? "" : `<button class="small" data-ox="${o.id}">✕</button>`}</td></tr>`).join("")}</table></div>
-    <div class="meta">Load a CSV (<span class="mono">type, name, lat, lon[, zone m[, orient[, face m[, side m]]]]</span> or <span class="mono">name, lat, lon</span>; positions as
+    <details><summary class="sumline meta">The file's format</summary><div class="meta">Load a CSV (<span class="mono">type, name, lat, lon[, zone m[, orient[, face m[, side m]]]]</span> or <span class="mono">name, lat, lon</span>; positions as
       27.2 or 27 12.0N; a header row may name the columns; extra columns are ignored). A platform with an orientation (the bearing its face 0 looks to)
-      is drawn to scale: one length a square, two a rectangle (face 0, the other side), none ${PLAT_SIZE} m. GeoJSON, GPX or KML points too. They stay in this browser, never sent anywhere.</div>`;
+      is drawn to scale: one length a square, two a rectangle (face 0, the other side), none ${PLAT_SIZE} m. GeoJSON, GPX or KML points too.</div></details>
+    <div class="meta">They stay in this browser, never sent anywhere.</div>`;
   const find = id => S.objects.find(o => o.id === id);
   const upd = () => refresh();
   document.querySelectorAll("[data-ot]").forEach(s => s.onchange = e => { const o = find(s.dataset.ot); o.type = e.target.value; o.r = OBJ[o.type].r; upd(); });
@@ -1697,7 +1698,7 @@ function voyCard() {
 }
 
 /* ---------------------------------------------------------------- the page */
-const TABS = [["route", "Route"], ["live", "Live"], ["flight", "Flight"], ["heli", "Helicopter"], ["supply", "Supply"], ["weather", "Weather"], ["almanac", "Almanac"], ["sky", "Sky"], ["tide", "Tide"], ["flow", "Flow"], ["zones", "Zones"], ["dp", "DP"], ["gps", "GPS"], ["compass", "Compass"], ["calc", "Calculator"]];
+const TABS = [["route", "Route"], ["live", "Live"], ["flight", "Flight"], ["heli", "Helicopter"], ["supply", "Supply"], ["weather", "Weather"], ["almanac", "Almanac"], ["sky", "Sky"], ["tide", "Tide"], ["flow", "Flow"], ["zones", "Zones"], ["dp", "DP"], ["gps", "GPS"], ["compass", "Compass"], ["calc", "Calculator"], ["settings", "⚙ Settings"]];
 /* Live: the navigation, apart from the planning. The bow view, the chart (the Route tab's own card, moved here),
    the live card, the plan's waypoints from the vessel, the GPS's state */
 function liveTab() {
@@ -1721,6 +1722,8 @@ function showTab(t) {
   if (t === "route" || t === "live" || altTab()) {         /* the one chart into the tab shown */
     const slot = $("chartslot-" + t), cc = $("chartcard");
     if (cc) cc.classList.toggle("alt", altTab());
+    if (cc) cc.classList.toggle("live", t === "live");          /* Live: watch the route, no editing tools */
+    if (t === "live" && (S.tool === "wp" || S.tool === "obj")) { S.tool = "move"; tools(); }
     if (slot && cc && cc.parentElement !== slot) slot.insertBefore(cc, t === "live" ? $("livestart") : slot.firstChild);
     resize(); draw();
     if (t === "live" && typeof LIVE !== "undefined") { LIVE.card(); LIVE.wpList(); LIVE.gpsBox(); }
@@ -1730,6 +1733,7 @@ function showTab(t) {
   else if (t === "weather") WX.show();
   else if (t === "gps") GPS.show();
   else if (t === "compass") COMPASS.show();
+  else if (t === "settings") SETTINGS.show();
   else if (typeof TABS2 !== "undefined" && TABS2[t]) TABS2[t]();
 }
 let hdrShow = () => {};

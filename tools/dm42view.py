@@ -271,10 +271,32 @@ def blocks(px, x0, y0, w, h):
             for y in range(y0, y0 + h, 2)]
 
 
+def find_port():
+    """The calculator's port: a /dev/serial/by-id name with SwissMicros or DM42 (the TinyUSB build); else the ttyACM
+    with the ST virtual COM port ID 0483:5740, which DMCP5 3.58's serial console has (no SwissMicros in its names);
+    else /dev/ttyACM0. With several 0483:5740 ports (other STM32 boards) the first is taken: give the port then."""
+    import glob, os
+    found = sorted(glob.glob('/dev/serial/by-id/*SwissMicros*') + glob.glob('/dev/serial/by-id/*DM42*'))
+    if found:
+        return found[0]
+    st = []
+    for tty in sorted(glob.glob('/sys/class/tty/ttyACM*')):
+        dev = os.path.realpath(os.path.join(tty, 'device', '..'))    # the USB device above the interface
+        try:
+            ids = tuple(open(os.path.join(dev, f)).read().strip().lower() for f in ('idVendor', 'idProduct'))
+        except OSError:
+            continue
+        if ids == ('0483', '5740'):
+            st.append('/dev/' + os.path.basename(tty))
+    if len(st) > 1:
+        sys.stderr.write('several STM32 serial ports (%s): taking %s; give the port to choose\n' % (', '.join(st), st[0]))
+    return st[0] if st else '/dev/ttyACM0'
+
+
 def main():
     ap = argparse.ArgumentParser(description='The DM42n screen (NAV47 / Chess 47 USB) in the terminal.')
     ap.add_argument('port', nargs='?', default=None,
-                    help='serial port, or a file of frames (default: the DM42n found in /dev/serial/by-id)')
+                    help='serial port, or a file of frames (default: the DM42n found by name or by USB ID 0483:5740)')
     ap.add_argument('--zoom', help='x,y,w,h: show only this part, as big as the terminal allows')
     ap.add_argument('--blocks', action='store_true', help='half blocks instead of Braille dots')
     ap.add_argument('--png', help='save every frame as a PNG in this folder')
@@ -294,10 +316,8 @@ def main():
     ap.add_argument('--hold', type=float, default=0.06, help='s a key is held down (default 0.06)')
     ap.add_argument('--gap', type=float, default=0.12, help='s between keys (default 0.12)')
     a = ap.parse_args()
-    if not a.port:                                  # the DM42n by name: ttyACM0, ACM1 ... whichever it got
-        import glob
-        found = sorted(glob.glob('/dev/serial/by-id/*SwissMicros*') + glob.glob('/dev/serial/by-id/*DM42*'))
-        a.port = found[0] if found else '/dev/ttyACM0'
+    if not a.port:                                  # the DM42n: by name, or by DMCP5 3.58's USB ID
+        a.port = find_port()
         print('port', a.port)
     x0, y0, w, h = map(int, a.zoom.split(',')) if a.zoom else (0, 0, W, H)
     n = 0

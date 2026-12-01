@@ -13,18 +13,26 @@ tab when you switch it on.
 - [Compass](#compass): the gyro error and the deviation from a body's azimuth; the deviation cards
 - [Almanac, Sky, Tide, Flow, Zones, Weather, DP](#the-other-tabs)
 - [Calculator](#calculator)
+- [Settings](#settings)
 
-The top bar, on every tab: **Now** (the clock) or a fixed UT; **Position**: **Auto (GPS)** or **Manual**, as the
-calculator's POSITION AUTO and SET FOLLOWS; the **DR**, the position every tab computes with. With Auto and a GPS
+The top bar, on every tab: **Now** (the clock) or a fixed UT; the **DR**, the position every tab computes with; **☾
+Night**. The page's settings are on the **⚙ Settings** tab ([below](#settings)): **Position** **Auto (GPS)** or
+**Manual**, as the calculator's POSITION AUTO and SET FOLLOWS; the times in UT or ZT; a larger text. With Auto and a GPS
 running (the GPS tab: a GPS, a log, the Demo), the DR is the GPS's position, every second, a tag before it saying
 whence: **GPS**, **DGPS**, **RTK**… green, **DR** amber (the fix lost: the dead reckoning), **NO FIX**; the tab shown
 (the Almanac, the tides, the zones…) is computed again every 10 s. **Manual** (**MAN** while a GPS runs), or a DR
-typed: the position is yours. No GPS: no tag, the DR is yours. The times in **UT** or **ZT** (the DR's zone); **A+** a larger text, and **☾ Night**: red on black, the charts too, to keep the eyes
-dark-adapted on the bridge (both kept in this browser).
+typed: the position is yours. No GPS: no tag, the DR is yours. **☾ Night**: red on black, the charts too, to keep the
+eyes dark-adapted on the bridge (kept in this browser).
 
 **Cards fold** at their title (▾ / ▸): the Route tab's long column shortens to the cards in use, and the page
 remembers which are folded. The Route card's **Settings** (sailing, ellipsoid, split, zones) fold too, a line saying
-what they are. The GPS tab's raw sentences are folded: **Show the last sentences**.
+what they are. The GPS tab's raw sentences are folded: **Show the last sentences**; so are the long notes (the Objects
+card's file format, Port to port's sources).
+
+On the Route tab the cards of the plan come first (Route, Check, Voyage, Compare), then your lists (Waypoints,
+Objects, Port to port); the **Plan** sits under the route's waypoints, every column in sight (one Position column), its
+heading row kept in view as it scrolls. The **Live** tab shows the chart without its editing tools (＋ Waypoint,
+＋ Object, Delete): there you navigate, on Route you plan.
 
 ---
 
@@ -178,6 +186,21 @@ there intact, full thrust after a failure.
 The DM42n program itself, every page, the keys clicked or typed (F1–F6, 0–9, Enter, Esc for EXIT, arrows, `r` or
 Space for R/S). Its disk is kept in the browser; *To the calculator* on the Route tab sends the route there. The
 GPS tab feeds its GPS pages.
+
+## Settings
+
+The page's settings in one place, as the calculator's settings row (SET, GPSSET, USB):
+
+| Card | |
+|---|---|
+| **Time and position** | **Times** UT or ZT (the DR's zone); **Position** Auto (the DR follows the GPS while one runs) or Manual |
+| **Display** | **A+** a larger text; **☾ Night** (also at the top) |
+| **GPS** | what runs now; the GPS, Live and Compass tabs |
+| **Route planning** | where each route's own settings are: the Route card's Settings, next to the chart |
+| **Your data in this browser** | what the page keeps (the route, your routes, objects, waypoints, tide files, the calculator's disk) and its size; **Save a backup** (one `.json` file), **Read a backup** (replaces this browser's data), **Forget everything** |
+
+A backup carries your routes, objects and files to another computer or browser; it is never sent anywhere.
+`test/test_web_settings.py` checks the tab, a backup read back into a fresh browser, the Plan and Live.
 
 ## The private page
 

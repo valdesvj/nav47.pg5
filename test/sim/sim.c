@@ -105,7 +105,7 @@ uint8_t *lcd_line_addr(int y) {
   return lb[y];
 }
 static FILE *acm;
-void usb_acm_on(void) { if (!acm) acm = fopen("acm.out", "w"); }
+int usb_acm_on(void) { if (!acm) acm = fopen("acm.out", "w"); return 0; }
 int usb_is_on(void) { return acm != NULL; }
 void usb_turn_off(void) { if (acm) fclose(acm); acm = NULL; }
 void acm_puts(const char *s) { if (acm) { fputs(s, acm); fflush(acm); } }
@@ -132,7 +132,28 @@ void rtc_wakeup_delay(void) {}
 int  sys_free_mem(void) { return 610 * 1024; }
 int  sys_largest_free_mem(void) { return 560 * 1024; }
 void sys_reset(void) { exit(3); }
-int  handle_menu(const smenu_t *m, int a, int l) { (void)m; (void)a; (void)l; return 0; }
+/* SHIFT 0's menu: the script's MENU:n tokens pick line n (1 = the first; MENU:0 or none = EXIT); each showing of a
+   menu is logged on stderr as "menu <name>: <line> | <line> ...", the lines from the program's menu_line_str_app */
+char *opt_str(char *s, char const *txt, int val) { sprintf(s, "%s [%c]", txt, val ? 'x' : ' '); return s; }
+int run_menu_item_sys(uint8_t id) { fprintf(stderr, "menu system item %d\n", id); return 0; }
+int handle_menu(const smenu_t *m, int a, int l) {
+  (void)a; (void)l;
+  for (;;) {
+    fprintf(stderr, "menu %s:", m->name);
+    for (int i = 0; m->items[i]; i++) {
+      char b[64];
+      const char *t = menu_line_str_app ? menu_line_str_app(m->items[i], b, sizeof b) : NULL;
+      fprintf(stderr, "%s %s", i ? " |" : "", t ? t : "(system)");
+    }
+    fprintf(stderr, "\n");
+    if (spos >= nscript || strncmp(script[spos], "MENU:", 5)) return 0;
+    int k = atoi(script[spos++] + 5), n = 0;
+    while (m->items[n]) n++;
+    if (k <= 0 || k > n) return 0;
+    int r = run_menu_item_app ? run_menu_item_app(m->items[k - 1]) : MRET_UNIMPL;
+    if (r == MRET_EXIT) return r;
+  }
+}
 void wait_for_key_release(int t) { (void)t; }
 
 static void path(const char *p, char *o) {

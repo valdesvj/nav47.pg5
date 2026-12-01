@@ -21,21 +21,45 @@
 #define RD SER_IOCTL_READ
 static int on, was_en = -1, was_lcd = -1, redraws;
 static int gps_on, gps_lines, gps_ovf;            /* GPS: NMEA in on channel 2 (the console on, no LCD stream) */
+static int out_on, out_lines;                     /* NMEA out on channel 2 (GPS SET > NMEA OUTPUT) */
+static int streams;                               /* USB_SEND_*: DMCP's other streams, SHIFT 0 > USB serial console */
+static const int XOP[3] = { SERIO_SEND_KEYS, SERIO_SEND_PRINTF, SERIO_SEND_IR };
+static int was_x[3] = { -1, -1, -1 };
 
 static int sw(int op) { return usb_serial_ioctl(op, RD); }
 static void put_back(int op, int v) { if (v == 0 || v == 1) usb_serial_ioctl(op, v); }   /* only a real 0 / 1 */
 
-void usbview_on(void) {
-  if (on) return;
+/* the console's users: the screen (on), the GPS in, the NMEA out. The first one on keeps the user's DMCP switch,
+   the last one off gives it back. 1: the console is on */
+static int users(void) { return on || gps_on || out_on; }
+static void apply_streams(void) { for (int i = 0; i < 3; i++) usb_serial_ioctl(XOP[i], (streams >> i) & 1); }
+void usb_streams_set(int bits) { streams = bits & 7; if (users()) apply_streams(); }
+int usb_streams(void) { return streams; }
+static int con_up(const char *who) {
 #ifdef SERCON_TINYUSB
-  usbcon_ident("NAV47 screen", PROGRAM_VERSION);
+  if (!users()) usbcon_ident(who, PROGRAM_VERSION);
+#else
+  (void)who;
 #endif
-  if (!gps_on) was_en = sw(SERIO_IS_ENABLED);       /* the GPS already has it on: its was_en stays */
-  was_lcd = sw(SERIO_SEND_LCD);
+  int first = !users();
+  if (first) { was_en = sw(SERIO_IS_ENABLED); for (int i = 0; i < 3; i++) was_x[i] = sw(XOP[i]); }
   usb_serial_ioctl(SERIO_IS_ENABLED, 1);
 #ifdef SERCON_TINYUSB
-  if (sw(SERIO_IS_ENABLED) != 1) return;           /* no USB power or no memory: usbview_state says which */
+  if (sw(SERIO_IS_ENABLED) != 1) return 0;        /* no USB power or no memory: usbview_state says which */
 #endif
+  if (first) apply_streams();
+  return 1;
+}
+static void con_down(void) {
+  if (users()) return;
+  for (int i = 0; i < 3; i++) put_back(XOP[i], was_x[i]);
+  put_back(SERIO_IS_ENABLED, was_en);
+}
+
+void usbview_on(void) {
+  if (on) return;
+  if (!con_up("NAV47 screen")) return;
+  was_lcd = sw(SERIO_SEND_LCD);
   usb_serial_ioctl(SERIO_SEND_LCD, 1);
   on = 1;
 }
@@ -43,21 +67,14 @@ void usbview_on(void) {
 void usbview_off(void) {
   if (!on) return;
   put_back(SERIO_SEND_LCD, was_lcd);              /* the user's DMCP settings, as they were */
-  if (!gps_on) put_back(SERIO_IS_ENABLED, was_en);  /* the GPS still reads: the console stays on */
   on = 0;
+  con_down();                                     /* the GPS still reads or writes: the console stays on */
 }
 
 /* GPS: the console on for channel 2's input (the bridge's NMEA), the LCD stream left as it is */
 int gpsin_on(void) {
   if (gps_on) return 1;
-#ifdef SERCON_TINYUSB
-  if (!on) usbcon_ident("NAV47 GPS", PROGRAM_VERSION);
-#endif
-  if (!on) was_en = sw(SERIO_IS_ENABLED);
-  usb_serial_ioctl(SERIO_IS_ENABLED, 1);
-#ifdef SERCON_TINYUSB
-  if (sw(SERIO_IS_ENABLED) != 1) return 0;
-#endif
+  if (!con_up("NAV47 GPS")) return 0;
   while (usb_serial_read_line(GPSIN_CH, NULL, USIN_CHAN_SIZE, NULL) > 0) {}   /* what waited: old */
   gps_on = 1;
   return 1;
@@ -66,11 +83,40 @@ int gpsin_on(void) {
 void gpsin_off(void) {
   if (!gps_on) return;
   gps_on = 0;
-  if (!on) put_back(SERIO_IS_ENABLED, was_en);
+  con_down();
+}
+
+/* NMEA out: the console on; the lines go out only while a PC has the port open (else DMCP would keep them) */
+int nmeaout_on(void) {
+  if (out_on) return 1;
+  if (!con_up("NAV47 GPS")) return 0;
+  out_on = 1;
+  return 1;
+}
+void nmeaout_off(void) {
+  if (!out_on) return;
+  out_on = 0;
+  con_down();
+}
+int nmeaout_is_on(void) { return out_on; }
+int nmeaout_count(void) { return out_lines; }
+int nmeaout_line(const char *s) {
+  if (!out_on) return -1;
+#ifdef SERCON_TINYUSB
+  usbcon_poll();
+#endif
+  if (sw(SERIO_IS_CONNECTED) <= 0) return 0;      /* nobody listening: dropped */
+  char b[100];
+  int n = snprintf(b, sizeof b - 2, "%s", s);
+  if (n > (int)sizeof b - 3) n = (int)sizeof b - 3;
+  b[n++] = '\r'; b[n++] = '\n';
+  usb_serial_write(GPSIN_CH, b, n);
+  out_lines++;
+  return 1;
 }
 
 int gpsin_is_on(void) { return gps_on; }
-int usb_any_on(void) { return on || gps_on; }
+int usb_any_on(void) { return users(); }
 void gpsin_counts(int *lines, int *ovf) { *lines = gps_lines; *ovf = gps_ovf; }
 
 /* the next whole line from channel 2, without its end: its length, 0 none */

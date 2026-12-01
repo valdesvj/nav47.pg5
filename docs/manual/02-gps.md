@@ -5,6 +5,7 @@ the view over the bow and the vessel on the chart. Without a signal it keeps a d
 
 - [Connecting the GPS or the ship's NMEA](#connecting-the-gps-or-the-ships-nmea)
 - [The GPS pages](#the-gps-pages): FIX, SATS, NAV, BOW, the live CHART, GPSSET
+- [NMEA OUTPUT: the calculator as a GPS](#nmea-output-the-calculator-as-a-gps)
 - [DR: when the fix is lost](#dr-when-the-fix-is-lost)
 - [Alarms, MOB, anchor watch, gyro error](#alarms-mob-anchor-watch-gyro-error) (the COMPASS page: the gyro error, the deviation, the cards)
 - [Your vessel's pictures](#your-vessels-pictures)
@@ -73,8 +74,8 @@ NAV47 only **listens**:
    python3 tools/nmea_bridge.py --serial /dev/ttyUSB0 --baud 4800 --calc - --print
    ```
    You should see `$GPRMC`, `$GPGGA`… lines. Nothing, or rubbish: the baud rate (try 38400), or swap A and B.
-4. **Connect the calculator** with its USB cable, start NAV47, and turn the input on: `>>` until the GPS row,
-   **GPSSET** → **NMEA INPUT** → **ENTER** (ON).
+4. **Connect the calculator** with its USB cable, start NAV47, and turn the input on: `>>` until the settings row,
+   **GPSSET** → **NMEA INPUT** → **ENTER** (ON) (or SHIFT 0 → USB serial console → GPS: NMEA in).
 5. **Run the bridge** (it finds the DM42n by name):
    ```
    python3 tools/nmea_bridge.py --serial /dev/ttyUSB0 --baud 4800
@@ -157,7 +158,8 @@ The bridge reads serial, UDP, TCP and gpsd, not web pages, so:
 
 ## The GPS pages
 
-The fourth menu row: **FIX · SATS · NAV · BOW · GPSSET**. On every GPS page **R/S** marks a man overboard and
+The fourth menu row: **FIX · SATS · NAV · BOW · DP**; their settings, **GPSSET**, are on the settings row (`>> >>`),
+and **0** on FIX opens them too. On every GPS page **R/S** marks a man overboard and
 **ENTER** acknowledges an alarm.
 
 **The position in the top bar.** While the GPS runs (NMEA INPUT on, or POSITION DR ONLY) a small tag before the
@@ -251,9 +253,10 @@ at the bottom gives her position to 0.001′, or the MOB's bearing and distance 
 | Setting | |
 |---|---|
 | NMEA INPUT | ON: read channel 2 |
+| NMEA OUTPUT | ON: send the position every second on channel 2, as a GPS ([below](#nmea-output-the-calculator-as-a-gps)) |
 | POSITION | AUTO (the GPS, DR when the fix is lost), DR ONLY, OFF (SET's position) |
 | SET FOLLOWS | the GPS's position to SET once a minute: the almanac, the tides (AUTO), the zones and HERE follow |
-| UT FROM GPS | the GPS's UT instead of the clock (the clock itself is not changed) |
+| UT FROM GPS | the GPS's UT instead of the clock for NAV47's times (the calculator's clock and date are not changed: set them in SHIFT 0) |
 | DR AFTER | seconds without a fix before the DR starts (10) |
 | DR COURSE / DR SPEED | typed, or the gyro / COG and the log / SOG |
 | XTE LIMIT | nm, the alarm and the lane's width |
@@ -262,6 +265,36 @@ at the bottom gives her position to 0.001′, or the MOB's bearing and distance 
 | ANCHOR R | m, the anchor watch's radius |
 | ALARMS | the beeps on or off |
 | MOB | the MOB's position (`-` none); ENTER clears it. While a MOB is marked the help line shows its bearing and distance |
+
+
+### NMEA OUTPUT: the calculator as a GPS
+
+**GPSSET → NMEA OUTPUT → ENTER** (or SHIFT 0 → USB serial console → GPS: NMEA out) makes the calculator a GPS for any
+program on the computer at the other end of its USB cable: OpenCPN, gpsd, a chart plotter's PC software, a terminal.
+Every second it sends on channel 2:
+
+| Sentence | |
+|---|---|
+| `$GPRMC` `$GPGGA` `$GPVTG` `$GPZDA` | the position, the time and date, the speed and course over the ground, the variation |
+| `$GPHDT` | the gyro's heading, when it is known |
+| `$GPRMB` `$GPAPB` `$GPXTE` | with a route monitored (NAV): the waypoint steered to (`WP004`, the plan's points in order), the cross-track error and the side to steer, the bearing and distance to it, the arrival |
+
+The position is the one NAV47 uses, marked as a GPS marks it:
+
+| NAV47's position | RMC status, mode | GGA quality |
+|---|---|---|
+| a GPS fix (the GPS's satellites, HDOP, altitude and time passed on) | A, A | 1 |
+| DGPS, RTK | A, D | 2 |
+| dead reckoning | A, E (estimated) | 6 |
+| SET's position (no fix) | **V** (not valid), M | 0 |
+
+So a chart plotter never shows a typed position as a fix. The time is the GPS's when it has one, else the calculator's
+clock (in UT, by CLOCK TZ); FIXED time is never sent.
+
+DMCP puts the channel's byte (`0x12`) before each line: programs that read NMEA skip it (they wait for `$`), a plain
+terminal shows it as an invisible character. Turn the screen stream (USB) off for a clean stream. The lines go out
+only while a program has the port open. The setting is kept and comes back on at start; FIX's bottom line counts the
+sentences sent (`out`).
 
 ---
 
