@@ -83,9 +83,26 @@ const PORTSUI = (() => {
     const a = join(A), b = join(B), N = net();
     const r = a === b ? { m: 0, nodes: [a], passes: [] } : shortest(a, b, use);
     if (!r) return null;
-    const pts = [[A.lat, A.lon], ...r.nodes.map(v => [N.lat[v], N.lon[v]]), [B.lat, B.lon]];
-    const m = r.m + NAV.inv(A.lat, A.lon, N.lat[a], N.lon[a]).s + NAV.inv(N.lat[b], N.lon[b], B.lat, B.lon).s;
-    return { m, pts, passes: r.passes };
+    /* the lanes' own segments may cut a headland or an island (the network is coarse): round them, out to sea */
+    const raw = [[A.lat, A.lon], ...r.nodes.map(v => [N.lat[v], N.lon[v]]), [B.lat, B.lon]], ex = harbour([A, B]);
+    /* nodes on land (a port's spur, a lagoon: the coastline closed): a run of up to 4 left out when the way without
+       them is clear (never a river: its nodes stay, one by one) */
+    const nc = (p, q) => crossings(p, q, ex).length;
+    for (let i = 1; i < raw.length - 1; i++) {
+      if (!nc(raw[i - 1], raw[i])) continue;
+      for (let k = 1; k <= 4 && i + k < raw.length; k++) if (!nc(raw[i - 1], raw[i + k])) { raw.splice(i, k); break; }
+    }
+    const lane = new Set(raw.slice(1).map((p, i) => raw[i] + ";" + p));   /* the lanes' own segments (for the channels) */
+    const pts = [raw[0]];
+    let land = 0;
+    for (let i = 1; i < raw.length; i++) {
+      const w = around(raw[i - 1], raw[i], ex);
+      if (w) pts.push(...w); else land++;
+      pts.push(raw[i]);
+    }
+    let m = 0;
+    for (let i = 1; i < pts.length; i++) m += NAV.inv(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]).s;
+    return { m, pts, passes: r.passes, land, lane };
   }
   /* the miles of a leg inside the Emission Control Areas (eca.js), by area, in 5 NM steps; the stretches inside (drawn) */
   function ecaOf(pts) {
@@ -120,20 +137,46 @@ const PORTSUI = (() => {
     }
   }
   /* Douglas-Peucker on the route (in degrees, longitudes unrolled): its turning points within tol degrees */
-  /* does the great circle a -> b cross land (Natural Earth's coastline, as the Route tab's Check)? */
-  function overLand(a, b) {
-    if (typeof landCrossings !== "function") return false;
-    const L = NAV.inv(a[0], a[1], b[0], b[1]).s, n = Math.max(2, Math.min(400, Math.ceil(L / 2000)));
-    return landCrossings(NAV.geodPts(a[0], a[1], b[0], b[1], n), () => false).length > 0;
+  /* land: Natural Earth's coastline, as the Route tab's Check (the canals are water there). A leg is sailed as the
+     route will sail it: a rhumb line up to GCNM, a great circle over. Left out: HARB m round the voyage's ports
+     (the coastline, simplified to ~2 km, closes rivers and harbours); a leg with no way round within APPR of a port
+     (a river, a fjord, a ship channel) stays the lanes', marked inshore (the Check leaves it out and says so) */
+  const GCNM = 300, HARB = 10000, APPR = 100000, CHAN = 300000;
+  const harbour = ps => p => ps.some(P => NAV.inv(p[0], p[1], P.lat, P.lon).s < HARB);
+  function crossings(a, b, ex) {
+    if (typeof landCrossings !== "function") return [];
+    const L = NAV.inv(a[0], a[1], b[0], b[1]).s, n = Math.max(2, Math.min(600, Math.ceil(L / 2000)));
+    return landCrossings(sailPts({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, n, L <= GCNM * NMm), ex || (() => false));
   }
-  function thin(pts, tol) {
+  function overLand(a, b, ex) { return crossings(a, b, ex).length > 0; }
+  /* a leg over land: the turning points that take it round, out to sea ([] clear, null not found). From the middle
+     crossing, square off the leg, the nearest point (3 to 250 km, either side) from which both halves are clear; else
+     the one with the fewest crossings, and each half again (6 deep at most). The point ROOM km farther out when it can */
+  const OFF = [3, 6, 10, 15, 22, 30, 45, 60, 90, 130, 180, 250], ROOM = 9.26;   /* ROOM: sea room (5 NM) off the coastline (simplified to ~2 km) */
+  function around(a, b, ex, depth) {
+    const X = crossings(a, b, ex);
+    if (!X.length) return [];
+    if ((depth || 0) >= 6) return null;
+    const m = X[X.length >> 1], tb = NAV.inv(m[0], m[1], b[0], b[1]), az = tb.s > 1000 ? tb.a1 : NAV.inv(a[0], a[1], m[0], m[1]).a2;
+    let best = null;
+    for (const km of OFF)
+      for (const side of [90, -90]) {
+        const at = k => { const q = NAV.dir(m[0], m[1], az + side, k * 1000); return [q.lat, nearLon(q.lon, 0)]; };
+        const n = P => crossings(a, P, ex).length + crossings(P, b, ex).length, P = at(km), c = n(P);
+        if (!c) { const W = at(km + ROOM); return [n(W) ? P : W]; }   /* clear: ROOM km farther out when that is clear too */
+        if (!best || c < best.c) best = { P, c };
+      }
+    const l = around(a, best.P, ex, (depth || 0) + 1), r = l && around(best.P, b, ex, (depth || 0) + 1);
+    return l && r ? [...l, best.P, ...r] : null;
+  }
+  function thin(pts, tol, ex) {
     const u = pts.map(([a, b], i) => [a, i ? nearLon(b, pts[i - 1][1]) : b]);
     const keep = new Uint8Array(u.length); keep[0] = keep[u.length - 1] = 1;
     /* Douglas-Peucker; a shortcut over land is split too (the lanes' own segments through a canal stay: no shorter piece) */
     const rec = (i, j) => { if (j - i < 2) return; let mx = 0, k = -1; const [y1, x1] = u[i], [y2, x2] = u[j], L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
       for (let q = i + 1; q < j; q++) { const [y, x] = u[q]; const t = L2 ? Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / L2)) : 0;
         const d = Math.hypot(x - x1 - t * (x2 - x1), y - y1 - t * (y2 - y1)); if (d >= mx) { mx = d; k = q; } }
-      if (mx > tol || overLand(pts[i], pts[j])) { keep[k] = 1; rec(i, k); rec(k, j); } };
+      if (mx > tol || overLand(pts[i], pts[j], ex)) { keep[k] = 1; rec(i, k); rec(k, j); } };
     rec(0, u.length - 1);
     return pts.filter((p, i) => keep[i]);
   }
@@ -253,12 +296,25 @@ const PORTSUI = (() => {
       wps = [];
       V.legs.forEach((g, k) => {
         if (g.none) return;
-        const t = thin(g.pts, tol);
+        const ex = harbour([g.from, g.to]), t0 = thin(g.pts, tol, ex), t = [t0[0]], ins = {};
+        for (let q = 1; q < t0.length; q++) {                  /* as sailed: round the land */
+          const w = around(t0[q - 1], t0[q], ex);
+          if (w) t.push(...w);
+          else {                                              /* no way round: a port's own link to the lanes, a river or a fjord
+                                                                 to a port (APPR), or a channel (a lane's own segment up to CHAN): as it is */
+            const X = crossings(t0[q - 1], t0[q], ex), a = t0[q - 1], b = t0[q];
+            const own = g.lane.has(a + ";" + b), link = own && (q === 1 || q === t0.length - 1);   /* link: a port to its lane */
+            if (link || X.every(p => [g.from, g.to].some(P => NAV.inv(p[0], p[1], P.lat, P.lon).s < APPR)) ||
+                (own && NAV.inv(a[0], a[1], b[0], b[1]).s <= CHAN)) ins[t.length] = X;
+          }
+          t.push(t0[q]);
+        }
         t.forEach(([lat, lon], q) => {
           if (k && q === 0) return;
-          const name = q === 0 ? g.from.name : q === t.length - 1 ? g.to.name : "";
-          const pv = wps[wps.length - 1], far = pv && NAV.inv(pv.lat, pv.lon, lat, lon).s > 300 * NMm;   /* an ocean leg (> 300 NM) GC, else RL */
-        wps.push({ lat, lon: nearLon(lon, 0), name: name.slice(0, 20), obj: null, sail: pv ? (far ? 1 : 0) : undefined });
+          const port = q === 0 || q === t.length - 1, name = q === 0 ? g.from.name : q === t.length - 1 ? g.to.name : "";
+          const pv = wps[wps.length - 1], far = pv && NAV.inv(pv.lat, pv.lon, lat, lon).s > GCNM * NMm;   /* an ocean leg (> 300 NM) GC, else RL */
+          wps.push(Object.assign({ lat, lon: nearLon(lon, 0), name: name.slice(0, 20), obj: null, sail: pv ? (far ? 1 : 0) : undefined },
+                                 port ? { port: true } : {}, ins[q] ? { inshore: ins[q].map(([a, b]) => [+a.toFixed(5), +b.toFixed(5)]) } : {}));
         });
       });
       if (wps.length <= 99) break;
@@ -271,5 +327,5 @@ const PORTSUI = (() => {
     const m = document.getElementById("pmsg");
     if (m) m.textContent = `${wps.length} waypoints into the Route tab: the lanes' turning points, within ${(lastTol * 60).toFixed(1)}′ of them.`;
   }
-  return { card, drawLayer, click, fitVoyage, ports, net, leg, shortest, nearest, state: () => P };
+  return { card, drawLayer, click, fitVoyage, ports, net, leg, shortest, nearest, toRoute, around, crossings, state: () => P };
 })();
