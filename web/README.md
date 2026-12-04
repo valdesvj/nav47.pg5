@@ -103,6 +103,17 @@ Every leg is checked as sailed (every ~2 km) against the Natural Earth 50 m coas
 in red on the chart (✕ where it crosses) and in the Check, as a leg into a keep-out zone. The coastline is simplified
 to ~2 km: it finds a leg across a headland, an island or a peninsula, not close inshore; the first and last 3 km of the
 route (and 3 km round a Port object) are left out, since a route starts and ends in harbour. Check on the official chart.
+The ship canals (Suez, Panama, Kiel and the Kieler Förde, Corinth and its approaches, the Nieuwe Waterweg) are water.
+
+**A voyage port to port** (*To the route*): the sea lanes are coarse, and some of their segments cut a headland or an
+island (Ras Madrakah, the Zubair islands on Aviles – Ras Tanura). Each leg, as it will be sailed (a rhumb line up to
+300 NM, a great circle over), is checked against the coastline, and a leg over land gets a turning point out to sea:
+square off the leg at the crossing, the nearest (3 to 250 km, either side) from which both halves are clear, and 5 NM
+farther out when that is clear too. A lane node the coastline puts on land (a port's spur, a lagoon) is left out when
+the way without it is clear. Left as the lanes have them, and said in the Check (*legs in a river, a fjord or a
+channel: not checked*): 10 km round each port, a port's own link to the lanes, and, when there is no way round, a leg
+within 100 km of a port (the Elbe, the Houston Ship Channel) or a lane's own segment (the St Lawrence, the Norwegian
+leads, the Inside Passage). In this repository's runs: 159 voyages (20 named, 139 random ports), none over land.
 
 ## Planning round the zones
 
@@ -110,19 +121,26 @@ route (and 3 km round a Port object) are left out, since a route starts and ends
 the object list: the route becomes the shortest way between them, clear of every zone. More generally,
 with *keep out of the zones* on:
 
-- no leg enters a zone, and every zone is passed by the **clearance** (50 m by default);
+- no leg enters a zone, and every zone is passed by the **clearance** (50 m by default): 550 m from a platform;
+- **where there is room**, by the **preferred distance** (500 m by default, from the zone's edge: 1000 m from a platform).
+  A leg costs its length plus a penalty for each metre inside the preferred distance, growing (squared) to the full at
+  the clearance; so in a dense field the route goes through the **middle of a gap** narrower than twice the preferred
+  distance, never under the clearance, and keeps the preferred distance elsewhere, instead of skimming every platform
+  by 50 m. 0 (or the clearance): the shortest way, by the clearance. The Check lists the zones passed under it;
 - a leg **from or to an object** (＋ Waypoint on an object, or ＋WP in the list) starts or ends on a circle its zone +
   50 m out (550 m from a platform), **on the side that makes the route shortest**; when other zones cover that whole
   circle, the nearest clear wider one (and the Check says so);
 - the shortest way: each leg on the azimuthal equidistant plane round its middle (from the geodesic engine, within a
-  metre at 100 km), each zone a polygon just outside its circle, a visibility graph and Dijkstra from every start to
-  every end, then pulled tight;
+  metre at 100 km), each zone a polygon just outside its circle (and one at the preferred distance), the middle of each
+  narrow gap, a visibility graph and Dijkstra (by the cost) from every start to every end, then pulled tight where that
+  costs no more; a turning point worth less than 30 m goes;
 - then every leg is **checked as it is sailed** (rhumb line or great circle), every ~25 m, with exact ellipsoidal
   distances: the Check shows the closest pass, and any leg into a zone in red. If the full clearance cannot be kept,
   half, then none, and the Check says so.
 
 `index.html#tab=route&test=avoid` (or `&dense`) plans 40 random fields and lists the results; in this repository's
-runs: 79 routes, 15–80 objects each, no leg into a zone, departures and arrivals at 550 m, at most 71 ms.
+runs: 79 routes, 15–80 objects each, no leg into a zone, departures and arrivals at 550 m, at most 660 ms (dense, the
+preferred distance on; `&pass0` the shortest way, by the clearance).
 
 ## DP: the platform for the calculator's DP OPS
 

@@ -112,7 +112,7 @@ const S = {
   live: true, jd: jdOf(Date.now()),
   pos: store.get("pos", [26 + 30 / 60, 50 + 10 / 60]),
   times: store.get("times", "ut") === "ut" ? "ut" : "zt",
-  route: Object.assign({ wps: [], sail: 1, lim: 60, split: 0, val: 10, ell: 0, avoid: true, speed: 12, etd: null, margin: 50, clear: 50, len: 95, turns: 0 },
+  route: Object.assign({ wps: [], sail: 1, lim: 60, split: 0, val: 10, ell: 0, avoid: true, speed: 12, etd: null, margin: 50, clear: 50, pass: 500, len: 95, turns: 0 },
                        store.get("route", {})),
   objects: store.get("objects", []),
   view: store.get("view", { mode: "merc", lat0: 30, lon0: 10, k: 220 }),
@@ -271,7 +271,8 @@ function loadCoast(which) {
  * shortest way is found among the polygons' corners (visibility graph, Dijkstra), from every start to every end
  * (a leg from or to an object starts or ends on a circle its zone + the margin out, the side found by the search),
  * then pulled tight. The legs are checked afterwards on the real sailing (rhumb or geodesic) with exact distances. */
-const AV = { MS: [0.002, 0.006, 0.015, 0.04], NV: 32, NC: 48 };   /* MS: the zones' margins tried, tight first (checked exactly) */
+const AV = { MS: [0.002, 0.006, 0.015, 0.04], NV: 32, NC: 48, NS: 16, W: 4, DROP: 30 };   /* MS: the zones' margins tried, tight first (checked exactly);
+   NS: the corners round the preferred distance; W: the weight of passing inside it; DROP: a turning point worth less (m) goes */
 /* the zones: every object with a zone (a 0 m zone: none) */
 const zonesOf = () => S.objects.filter(o => o.r > 0);
 function aePlane(lat0, lon0) {
@@ -304,20 +305,46 @@ function ends(w) {
   }
   return { pts: [{ lat: w.lat, lon: w.lon }], obj: o, R: 0 };
 }
-function avoidLeg(As, Bs, zones, clr, M, maxT) {
+/* the penalty of a straight piece (plane) near the zones it passes inside their preferred distance: per zone, the
+   integral of q² along the chord, q = 1 at the minimum clearance (z.h) to 0 at the preferred distance (z.s); squared,
+   so in a gap the middle costs least (Simpson, 8 steps) */
+function penSeg(ax, ay, bx, by, soft) {
+  const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+  if (L < 1e-9 || !soft.length) return 0;
+  const ux = dx / L, uy = dy / L;
+  let P = 0;
+  for (const z of soft) {
+    const t0 = (z.x - ax) * ux + (z.y - ay) * uy, e = Math.abs((z.x - ax) * uy - (z.y - ay) * ux);
+    if (e >= z.s) continue;
+    const w = Math.sqrt(z.s * z.s - e * e), u0 = Math.max(0, t0 - w), u1 = Math.min(L, t0 + w);
+    if (u1 <= u0) continue;
+    const st = (u1 - u0) / 8;
+    let sum = 0;
+    for (let k = 0; k <= 8; k++) {
+      const d = Math.hypot(e, u0 + k * st - t0), q = Math.min(1, Math.max(0, (z.s - d) / (z.s - z.h)));
+      sum += (k === 0 || k === 8 ? 1 : k % 2 ? 4 : 2) * q * q;
+    }
+    P += sum * st / 3;
+  }
+  return P;
+}
+function avoidLeg(As, Bs, zones, clr, M, maxT, pref) {
   const a0 = As.pts[0], b0 = Bs.pts[0];
   const ab = NAV.inv(a0.lat, a0.lon, b0.lat, b0.lon), mid = NAV.dir(a0.lat, a0.lon, ab.a1, ab.s / 2);
   const ae = aePlane(mid.lat, mid.lon), L = ab.s;
+  const pd = Math.max(clr, pref || 0);                      /* the preferred passing distance (never under the minimum) */
   const near = [];
   for (const z of zones) {
     const d = NAV.inv(mid.lat, mid.lon, z.lat, z.lon).s;
-    if (d < L / 2 + z.r + 8000) {
+    if (d < L / 2 + z.r + pd + 8000) {
       /* the leg's own objects (it starts or ends on their circles): the zone itself; the others: zone + clearance */
       const own = z === As.obj || z === Bs.obj, [x, y] = ae.fwd(z.lat, z.lon);
       /* the leg's own end: its zone, a little out, but inside the ring it starts / ends on (start / end 0 m: on the zone) */
       const ring = Math.min(z === As.obj && As.R > 0 ? As.R : Infinity, z === Bs.obj && Bs.R > 0 ? Bs.R : Infinity);
       const r = own ? Math.min(z.r * (1 + M) + 0.5, ring - 0.05) : (z.r + clr) * (1 + M) + 0.5;
-      if (r > 0.05 && !(own && z.r <= 0)) near.push({ z, x, y, r });
+      /* s: the preferred distance (the others, when it is over the minimum); h: the minimum, where the penalty is full */
+      const soft = !own && pd > clr + 1;
+      if (r > 0.05 && !(own && z.r <= 0)) near.push({ z, x, y, r, s: soft ? z.r + pd : r, h: z.r + clr, soft });
     }
   }
   const inside = (x, y, set) => set.some(z => (x - z.x) ** 2 + (y - z.y) ** 2 < z.r * z.r - 1e-6);
@@ -326,31 +353,54 @@ function avoidLeg(As, Bs, zones, clr, M, maxT) {
   const A = As.pts.map(p => ae.fwd(p.lat, p.lon)).filter(([x, y]) => !inside(x, y, raw));
   const B = Bs.pts.map(p => ae.fwd(p.lat, p.lon)).filter(([x, y]) => !inside(x, y, raw));
   if (!A.length || !B.length) return { ok: false, why: "the start or the end is inside a zone" };
+  const softAll = near.filter(z => z.soft);
+  /* a piece's cost: its length, and AV.W times its penalty (a metre at the minimum clearance costs 1 + AV.W) */
+  const cost = (p, q, soft) => Math.hypot(q.x - p.x, q.y - p.y) + AV.W * penSeg(p.x, p.y, q.x, q.y, soft);
   const active = new Set();
   let path = null;
   for (let it = 0; it < 30; it++) {
-    const act = near.filter(z => active.has(z));
+    const act = near.filter(z => active.has(z)), softAct = act.filter(z => z.soft);
     const nodes = [];
     A.forEach(p => nodes.push({ x: p[0], y: p[1], t: 1 }));
     B.forEach(p => nodes.push({ x: p[0], y: p[1], t: 2 }));
-    const rv = 1 / Math.cos(Math.PI / AV.NV) * (1 + 0.001);
-    for (const z of act)
-      for (let i = 0; i < AV.NV; i++) {
-        const a = (i + 0.5) * 2 * Math.PI / AV.NV, x = z.x + z.r * rv * Math.sin(a), y = z.y + z.r * rv * Math.cos(a);
+    const ring = (z, R, nv) => {                             /* a polygon just outside a circle: its corners */
+      const rv = 1 / Math.cos(Math.PI / nv) * (1 + 0.001);
+      for (let i = 0; i < nv; i++) {
+        const a = (i + 0.5) * 2 * Math.PI / nv, x = z.x + R * rv * Math.sin(a), y = z.y + R * rv * Math.cos(a);
         if (!inside(x, y, near)) nodes.push({ x, y, t: 0 });
       }
-    /* Dijkstra from all the starts (distance 0) to the first end reached. With a turn budget K (maxT): the states are
-       (node, turns used), a corner of a zone a turn; K + 1 layers, the first end reached the shortest within K */
+    };
+    for (const z of act) { ring(z, z.r, z.soft ? AV.NS : AV.NV); if (z.soft) ring(z, z.s, AV.NS); }   /* with the preferred distance on, the minimum is for squeezing: fewer corners */
+    /* the gaps narrower than the preferred distance on both sides: their middle (as far as it can be from both) */
+    for (let i = 0; i < act.length; i++)
+      for (let j = i + 1; j < act.length; j++) {
+        const p = act[i], q = act[j];
+        if (!p.soft && !q.soft) continue;
+        const D = Math.hypot(q.x - p.x, q.y - p.y), g = D - p.r - q.r;
+        if (g <= 0.1 || D >= p.s + q.s) continue;
+        const f = (p.r + g / 2) / D, x = p.x + (q.x - p.x) * f, y = p.y + (q.y - p.y) * f;
+        if (!inside(x, y, near)) nodes.push({ x, y, t: 0 });
+      }
+    /* Dijkstra from all the starts (cost 0) to the first end reached. With a turn budget K (maxT): the states are
+       (node, turns used), a corner of a zone a turn; K + 1 layers, the first end reached the cheapest within K */
     const n = nodes.length, K = maxT > 0 ? maxT : 0, L = K + 1, ns = n * L;
     const dist = new Float64Array(ns).fill(Infinity), prev = new Int32Array(ns).fill(-1), done = new Uint8Array(ns);
     const vis = new Int8Array(n * n);                       /* clear sight between two nodes: 0 not known, 1 yes, -1 no */
     const sees = (u, v) => { const k = u * n + v; if (!vis[k]) vis[k] = vis[v * n + u] = clear(nodes[u].x, nodes[u].y, nodes[v].x, nodes[v].y, act) ? 1 : -1; return vis[k] > 0; };
     nodes.forEach((p, i) => { if (p.t === 1) dist[i * L] = 0; });
     let end = -1;
+    const hp = [], hk = [];                                 /* a binary heap of (cost, state) */
+    const push = (k, s) => { let i = hp.length; hp.push(k); hk.push(s);
+      while (i) { const j = (i - 1) >> 1; if (hp[j] <= k) break; hp[i] = hp[j]; hk[i] = hk[j]; i = j; } hp[i] = k; hk[i] = s; };
+    const pop = () => { const k0 = hp[0], s0 = hk[0], k = hp.pop(), s = hk.pop(), m = hp.length;
+      if (m) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= m) break; if (c + 1 < m && hp[c + 1] < hp[c]) c++; if (hp[c] >= k) break; hp[i] = hp[c]; hk[i] = hk[c]; i = c; }
+               hp[i] = k; hk[i] = s; }
+      return [k0, s0]; };
+    nodes.forEach((p, i) => { if (p.t === 1) push(0, i * L); });
     for (;;) {
-      let u = -1, best = Infinity;
-      for (let i = 0; i < ns; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
-      if (u < 0) break;
+      if (!hp.length) break;
+      const [best, u] = pop();
+      if (done[u] || best > dist[u]) continue;
       done[u] = 1;
       const un = (u / L) | 0, uk = u % L;
       if (nodes[un].t === 2) { end = u; break; }
@@ -361,8 +411,10 @@ function avoidLeg(As, Bs, zones, clr, M, maxT) {
         if (vk >= L) continue;
         const vs = v * L + vk;
         if (done[vs]) continue;
-        const pv = nodes[v], d = best + Math.hypot(pv.x - pu.x, pv.y - pu.y);
-        if (d < dist[vs] && sees(un, v)) { dist[vs] = d; prev[vs] = u; }
+        const pv = nodes[v];
+        if (best + Math.hypot(pv.x - pu.x, pv.y - pu.y) >= dist[vs] || !sees(un, v)) continue;   /* the length: a lower bound */
+        const d = best + cost(pu, pv, softAct);
+        if (d < dist[vs]) { dist[vs] = d; prev[vs] = u; push(d, vs); }
       }
     }
     if (end < 0) {                                          /* boxed in by zones not yet in the search: all of them in */
@@ -371,29 +423,43 @@ function avoidLeg(As, Bs, zones, clr, M, maxT) {
     }
     path = [];
     for (let i = end; i >= 0; i = prev[i]) path.unshift(nodes[(i / L) | 0]);
-    let added = false;                                      /* zones the path crosses that were not in the search */
+    let added = false;                                      /* zones the path comes near (inside the preferred distance) not yet in the search */
     for (let i = 1; i < path.length; i++)
       for (const z of near)
-        if (!active.has(z) && segDist(z.x, z.y, path[i - 1].x, path[i - 1].y, path[i].x, path[i].y) < z.r - 1e-6) { active.add(z); added = true; }
+        if (!active.has(z) && segDist(z.x, z.y, path[i - 1].x, path[i - 1].y, path[i].x, path[i].y) < z.s - 1e-6) { active.add(z); added = true; }
     if (!added) break;
   }
-  /* pulled tight: from each point straight to the farthest one in clear sight */
+  /* pulled tight: from each point straight to the farthest one in clear sight that costs no more than the way round */
   const tight = [path[0]];
   for (let i = 0; i < path.length - 1;) {
     let j = path.length - 1;
-    while (j > i + 1 && !clear(path[i].x, path[i].y, path[j].x, path[j].y, near)) j--;
+    const via = k => { let c = 0; for (let m = i + 1; m <= k; m++) c += cost(path[m - 1], path[m], softAll); return c; };
+    while (j > i + 1 && !(clear(path[i].x, path[i].y, path[j].x, path[j].y, near) && cost(path[i], path[j], softAll) <= via(j) + 1e-6)) j--;
     tight.push(path[j]); i = j;
+  }
+  /* the small turns (corners close together round a curve): a turning point goes when the way without it is clear and
+     costs at most AV.DROP m more; the cheapest first */
+  for (;;) {
+    let bk = -1, bd = AV.DROP;
+    for (let k = 1; k < tight.length - 1; k++) {
+      const p = tight[k - 1], q = tight[k + 1];
+      if (!clear(p.x, p.y, q.x, q.y, near)) continue;
+      const dd = cost(p, q, softAll) - cost(p, tight[k], softAll) - cost(tight[k], q, softAll);
+      if (dd < bd) { bd = dd; bk = k; }
+    }
+    if (bk < 0) break;
+    tight.splice(bk, 1);
   }
   return { ok: true, pts: tight.map(p => { const [la, lo] = ae.inv(p.x, p.y); return { lat: la, lon: lo, t: p.t }; }) };
 }
 /* a leg with at most maxT turning points (0: no limit): the shortest first; when it turns more, the shortest within
    maxT, else within maxT + 1 .. 10 (said in the warnings), else the shortest as it is */
 const turnsOf = leg => leg.pts.filter(p => p.t === 0).length;
-function turnsLeg(from, to, zones, clr, M, maxT, i, warn) {
-  const leg = avoidLeg(from, to, zones, clr, M, 0);
+function turnsLeg(from, to, zones, clr, M, maxT, i, warn, pref) {
+  const leg = avoidLeg(from, to, zones, clr, M, 0, pref);
   if (!leg.ok || !(maxT > 0) || turnsOf(leg) <= maxT) return leg;
   for (let k = maxT; k <= 10; k++) {
-    const l = avoidLeg(from, to, zones, clr, M, k);
+    const l = avoidLeg(from, to, zones, clr, M, k, pref);
     if (l.ok) { if (k > maxT && !warn.some(w => w.startsWith(`Leg ${i}: `))) warn.push(`Leg ${i}: needs ${k} turning points (asked ${maxT}).`); return l; }
   }
   warn.push(`Leg ${i}: more than 10 turning points needed; planned with ${turnsOf(leg)}.`);
@@ -463,7 +529,7 @@ function compute() {
           /* tight margins first; at most R.turns turning points; the points to 0.01'; the leg checked with exact
              distances as sailed; wider margins until it keeps clr */
           for (const M of AV.MS) {
-            leg = turnsLeg(from, to, zones, clr, M, R.turns, i, warn);
+            leg = turnsLeg(from, to, zones, clr, M, R.turns, i, warn, R.pass);
             if (!leg.ok) break;
             leg.pts = roundPts(leg.pts, zones, clr, from.obj, to.obj);
             if (legKeeps(leg.pts, zones, clr, from.obj, to.obj, legSail(wps[i]) === 0)) break;
@@ -501,8 +567,8 @@ const CANALS = [
                                [30.22, 32.45], [30.13, 32.52], [29.93, 32.56], [29.88, 32.56]] },
   { name: "Panama", km: 5, line: [[9.40, -79.92], [9.27, -79.92], [9.25, -79.90], [9.20, -79.84], [9.13, -79.75], [9.12, -79.69],
                                  [9.05, -79.65], [9.02, -79.61], [8.99, -79.59], [8.95, -79.57], [8.88, -79.52]] },
-  { name: "Kiel", km: 3, line: [[53.89, 9.14], [54.01, 9.27], [54.13, 9.40], [54.30, 9.68], [54.33, 9.90], [54.37, 10.14]] },
-  { name: "Corinth", km: 1.5, line: [[37.945, 22.96], [37.915, 23.00]] },
+  { name: "Kiel", km: 3, line: [[53.89, 9.14], [54.01, 9.27], [54.13, 9.40], [54.30, 9.68], [54.33, 9.90], [54.37, 10.14], [54.40, 10.165], [54.44, 10.20], [54.50, 10.27]] },   /* and the Kieler Förde */
+  { name: "Corinth", km: 2, line: [[38.00, 22.88], [37.974, 22.914], [37.945, 22.96], [37.915, 23.00], [37.908, 23.063], [37.89, 23.10]] },   /* and the lanes' approaches */
   { name: "Nieuwe Waterweg", km: 3, line: [[51.985, 4.03], [51.95, 4.15], [51.905, 4.35], [51.90, 4.49]] },   /* to Rotterdam */
 ];
 /* a point in a canal's corridor: its name, else "" */
@@ -543,13 +609,15 @@ function landCrossings(P, exempt) {
 /* every leg of the plan, sampled every ~25 m (or 400 a leg), against every zone near it: exact distances; and land */
 function check(rows, zones, warn) {
   const out = { min: Infinity, minObj: null, minLeg: 0, hits: [], warn: warn.slice(), land: [],
-                pass: Infinity, passObj: null, passLeg: 0, end: Infinity, endObj: null };   /* pass: the zones passed (R.clear); end: the waypoints' own objects (R.margin) */
+                pass: Infinity, passObj: null, passLeg: 0, end: Infinity, endObj: null, close: [] };   /* pass: the zones passed (R.clear); end: the waypoints' own objects (R.margin) */
   const own = new Set(S.route.wps.map(w => w.obj).filter(Boolean));
   if (rows.length < 2) return out;
   /* land: the Route tab plans a vessel (flights: the Flight tab) */
   const ports = S.objects.filter(o => o.type === "port"), first = rows[0], last = rows[rows.length - 1];
+  const harb = S.route.wps.filter(w => w.port);             /* the ports of a voyage (Port to port): their approaches, 10 km */
   const exempt = p => NAV.inv(p[0], p[1], first.lat, first.lon).s < 3000 || NAV.inv(p[0], p[1], last.lat, last.lon).s < 3000 ||
-    ports.some(o => NAV.inv(p[0], p[1], o.lat, o.lon).s < 3000);
+    ports.some(o => NAV.inv(p[0], p[1], o.lat, o.lon).s < 3000) || harb.some(w => NAV.inv(p[0], p[1], w.lat, w.lon).s < 10000) ||
+    S.route.wps.some(w => w.inshore && w.inshore.some(q => NAV.inv(p[0], p[1], q[0], q[1]).s < 3000));   /* a river or a fjord to a port: the lanes', not checked */
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1], b = rows[i], k = rows[i].kind !== "G";   /* each leg as it is planned: G a geodesic, else a rhumb line */
     const n = Math.max(2, Math.min(600, Math.ceil(rows[i].leg / 2000)));
@@ -571,7 +639,10 @@ function check(rows, zones, warn) {
       const c = best - z.r;
       if (c < out.min) { out.min = c; out.minObj = z; out.minLeg = i; }
       if (own.has(z.id)) { if (c < out.end) { out.end = c; out.endObj = z; } }
-      else if (c < out.pass) { out.pass = c; out.passObj = z; out.passLeg = i; }
+      else {
+        if (c < out.pass) { out.pass = c; out.passObj = z; out.passLeg = i; }
+        if (S.route.pass > S.route.clear && c < S.route.pass - 1 && !out.close.includes(z)) out.close.push(z);   /* closer than the preferred */
+      }
       if (c < -0.5) out.hits.push({ leg: i, obj: z, by: -c });
     }
   }
@@ -1123,7 +1194,7 @@ function chartEvents() {
     if (!down.moved) return;
     if (down.h) {                                             /* drag a waypoint or an object */
       if (!p) return;
-      if (down.h.t === "w") { const w = S.route.wps[down.h.i]; if (w.obj) w.obj = null; w.lat = p[0]; w.lon = p[1]; }
+      if (down.h.t === "w") { const w = S.route.wps[down.h.i]; if (w.obj) w.obj = null; delete w.port; delete w.inshore; w.lat = p[0]; w.lon = p[1]; }
       else { const o = S.objects.find(o => o.id === down.h.id); o.lat = p[0]; o.lon = p[1]; S.route.wps.forEach(w => { if (w.obj === o.id) { w.lat = o.lat; w.lon = o.lon; } }); }
       CH.dragging = true; quick(); return;
     }
@@ -1223,9 +1294,9 @@ function routeCard() {
       <b>Passage</b> <label>from <select id="pfrom"><option value="">—</option>${opt(S.pass.from)}</select></label>
       <label>to <select id="pto"><option value="">—</option>${opt(S.pass.to)}</select></label>
       <button id="pgo" class="on">Plan</button>
-      <span class="meta" style="flex-basis:100%">The shortest way between the two, clear of every zone by ${R.clear} m; it starts and ends
+      <span class="meta" style="flex-basis:100%">The shortest way between the two, clear of every zone by ${R.clear} m${R.pass > R.clear ? ` (${R.pass} m where there is room)` : ""}; it starts and ends
         ${R.margin} m outside their zones, on the side that makes it shortest.</span></div>` : ""}
-    <details id="rtset" ${localStorage.getItem("nav47web:rtset") === "0" ? "" : "open"}><summary class="sumline"><b>Settings</b> <span class="meta">${["RL", "GC", "CS " + R.lim + "°"][R.sail]} · ${ells[R.ell] ? ells[R.ell].name : ""}${R.split ? " · split" : ""} · ${R.avoid ? "zones kept by " + R.clear + " m" : "zones not kept"}</span></summary>
+    <details id="rtset" ${localStorage.getItem("nav47web:rtset") === "0" ? "" : "open"}><summary class="sumline"><b>Settings</b> <span class="meta">${["RL", "GC", "CS " + R.lim + "°"][R.sail]} · ${ells[R.ell] ? ells[R.ell].name : ""}${R.split ? " · split" : ""} · ${R.avoid ? "zones kept by " + R.clear + " m" + (R.pass > R.clear ? ", " + R.pass + " m with room" : "") : "zones not kept"}</span></summary>
     <div class="controls">
       <label>Sailing <select id="sail"><option value="0">RL rhumb line</option><option value="1">GC great circle</option><option value="2">CS composite</option></select></label>
       <label ${R.sail === 2 ? "" : "hidden"}>limit <input class="num" id="lim" type="number" min="10" max="85" step="1" value="${R.lim}">°</label>
@@ -1238,6 +1309,7 @@ function routeCard() {
     <div class="controls" style="margin-top:6px">
       <label><input type="checkbox" id="avoid" ${R.avoid ? "checked" : ""}> keep out of the zones</label>
       <label ${R.avoid ? "" : "hidden"}>pass zones by ≥ <input class="num" id="clear" type="number" min="0" step="10" value="${R.clear}"> m</label>
+      <label ${R.avoid ? "" : "hidden"} title="where there is room the route keeps this far off the zones; in a gap narrower than that it goes through the middle, never under the minimum above (0: the shortest way, by the minimum)">and by <input class="num" id="pass" type="number" min="0" step="50" value="${R.pass || 0}"> m where there is room <span class="meta">(from the zone's edge: a platform ${500 + R.clear} m${R.pass > R.clear ? ` / ${500 + R.pass} m` : ""} off)</span></label>
       <label ${R.avoid ? "" : "hidden"}>start / end <input class="num" id="margin" type="number" min="0" step="10" value="${R.margin}"> m outside the object's zone</label>
       <label ${R.avoid ? "" : "hidden"} title="the most turning points round the zones on each leg (between two of your waypoints): fewer turns, maybe a little longer">turning points <select id="turns"><option value="0">no limit</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => `<option value="${k}">at most ${k}</option>`).join("")}</select> a leg</label>
     </div>
@@ -1281,11 +1353,12 @@ function routeCard() {
   $("avoid").onchange = e => { R.avoid = e.target.checked; upd(); };
   $("margin").onchange = e => { const v = parseFloat(e.target.value); R.margin = Number.isFinite(v) ? Math.max(0, v) : 50; upd(); };
   $("turns").value = String(R.turns || 0); $("turns").onchange = e => { R.turns = +e.target.value; upd(); };
+  $("pass").onchange = e => { const v = parseFloat(e.target.value); R.pass = Number.isFinite(v) ? Math.max(0, v) : 0; upd(); };
   $("clear").onchange = e => { const v = parseFloat(e.target.value); R.clear = Number.isFinite(v) ? Math.max(0, v) : 0; upd(); };
   document.querySelectorAll("[data-wn]").forEach(i => i.onchange = e => { R.wps[+i.dataset.wn].name = e.target.value; upd(); });
   document.querySelectorAll("#wptab [data-wl]").forEach(i => i.onchange = e => { const v = +e.target.value; if (v >= 0) R.wps[+i.dataset.wl].sail = v; else delete R.wps[+i.dataset.wl].sail; upd(); });
   document.querySelectorAll("[data-wp]").forEach(i => i.onchange = e => { const p = parsePos(e.target.value), w = R.wps[+i.dataset.wp];
-    if (p) { w.lat = p[0]; w.lon = p[1]; w.obj = null; } upd(); });
+    if (p) { w.lat = p[0]; w.lon = p[1]; w.obj = null; delete w.port; delete w.inshore; } upd(); });
   document.querySelectorAll("[data-wo]").forEach(s => s.onchange = e => { const w = R.wps[+s.dataset.wo], o = S.objects.find(o => o.id === e.target.value);
     w.obj = o ? o.id : null; if (o) { w.lat = o.lat; w.lon = o.lon; if (!w.name) w.name = o.name; } upd(); });
   document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; if (i > 0) { [R.wps[i - 1], R.wps[i]] = [R.wps[i], R.wps[i - 1]]; upd(); } });
@@ -1309,11 +1382,15 @@ function checkCard() {
   const chips = [`<span class="chip">${FMT.nm(rows[rows.length - 1].cum)} NM</span>`, `<span class="chip">${ROUTE.pts.length} points, ${rows.length} with the split</span>`];
   if (c.land.length) chips.unshift(`<span class="chip warn">⛔ ${c.land.length} leg${c.land.length > 1 ? "s" : ""} over land</span>`);
   else chips.push(`<span class="chip ok">✓ no leg over land</span>`);
+  const insh = R.wps.filter(w => w.inshore).length;
+  if (insh) chips.push(`<span class="chip" title="a port's approach, a river, a fjord or a channel (the St Lawrence, the Norwegian leads) closed on the coastline (simplified to ~2 km), with no way round: the sea lanes as they are, not checked against the coast; check on the official chart">${insh} leg${insh > 1 ? "s" : ""} in a river, a fjord or a channel: the sea lanes, not checked</span>`);
   if (zones.length) {
     if (c.hits.length) chips.push(`<span class="chip warn">⚠ ${c.hits.length} leg${c.hits.length > 1 ? "s" : ""} into a zone</span>`);
     else {                                                   /* the zones passed against "pass zones by"; the start / end against "start / end" */
       if (c.pass < Infinity) chips.push(`<span class="chip ${c.pass >= R.clear - 1 ? "ok" : "warn"}">${c.pass >= R.clear - 1 ? "✓" : "⚠"} passes every zone by ${FMT.m(c.pass)} or more (${esc(c.passObj.name)}, leg ${c.passLeg}; asked ${R.clear} m)</span>`);
       else chips.push(`<span class="chip ok">✓ no other zone near the route</span>`);
+      if (R.pass > R.clear) chips.push(c.close.length ? `<span class="chip" title="${c.close.map(z => esc(z.name)).join(", ")}">${c.close.length} zone${c.close.length > 1 ? "s" : ""} passed under ${R.pass} m (no room: through the middle of the gap)</span>`
+                                                   : `<span class="chip ok">✓ every zone passed by ${R.pass} m or more</span>`);
       if (c.end < Infinity) chips.push(`<span class="chip ${c.end >= R.margin - 1 ? "ok" : "warn"}">start / end ${FMT.m(c.end)} outside ${esc(c.endObj.name)}'s zone (asked ${R.margin} m)</span>`);
     }
   }
@@ -1328,8 +1405,8 @@ function checkCard() {
     ${c.hits.map(h => `<div class="meta warn" style="color:var(--now)">⛔ Leg ${h.leg} goes ${FMT.m(h.by)} into the ${h.obj.r} m zone of ${esc(h.obj.name)}.</div>`).join("")}
     ${c.warn.concat(inz).map(w => `<div class="meta" style="color:var(--now)">${w}</div>`).join("")}
     <div class="meta">Land: the Natural Earth 50 m coastline (simplified to ~2 km): it finds a leg across a headland, an island or a
-      peninsula, not close inshore; the first and last 3 km of the route (and round a Port object) are left out. Check on the official chart.</div>
-    <div class="meta">${R.avoid ? `The route passes every zone by ${R.clear} m or more; from or to an object it starts or ends ${R.margin} m outside its zone (${500 + R.margin} m from a platform), on the side that makes the route shortest. Checked on the ${["rhumb lines", "great circles", "legs"][R.sail]} as sailed, with exact distances.` : "Keeping out of the zones is off."} ${ROUTE.ms ? `(${Math.round(ROUTE.ms)} ms)` : ""}</div>`;
+      peninsula, not close inshore; the first and last 3 km of the route (and round a Port object; 10 km round the ports of a Port-to-port voyage, its harbour approaches) are left out. Check on the official chart.</div>
+    <div class="meta">${R.avoid ? `The route passes every zone by ${R.clear} m or more${R.pass > R.clear ? `, and by ${R.pass} m where there is room (in a narrower gap, through its middle)` : ""}; from or to an object it starts or ends ${R.margin} m outside its zone (${500 + R.margin} m from a platform), on the side that makes the route shortest. Checked on the ${["rhumb lines", "great circles", "legs"][R.sail]} as sailed, with exact distances.` : "Keeping out of the zones is off."} ${ROUTE.ms ? `(${Math.round(ROUTE.ms)} ms)` : ""}</div>`;
 }
 function planCard() {
   const el = $("plancard"); if (!el) return;
@@ -1356,7 +1433,7 @@ function planCard() {
   $("xcsv").onclick = () => download("PLAN.CSV", planCSV());
   const upd = () => refresh();
   el.querySelectorAll("[data-pn]").forEach(i => i.onchange = e => { R.wps[+i.dataset.pn].name = e.target.value; upd(); });
-  el.querySelectorAll("[data-pp]").forEach(i => i.onchange = e => { const p = parsePos(e.target.value), w = R.wps[+i.dataset.pp]; if (p) { w.lat = p[0]; w.lon = p[1]; w.obj = null; } upd(); });
+  el.querySelectorAll("[data-pp]").forEach(i => i.onchange = e => { const p = parsePos(e.target.value), w = R.wps[+i.dataset.pp]; if (p) { w.lat = p[0]; w.lon = p[1]; w.obj = null; delete w.port; delete w.inshore; } upd(); });
   el.querySelectorAll("[data-pl]").forEach(i => i.onchange = e => { const v = +e.target.value, w = R.wps[+i.dataset.pl]; if (v >= 0) w.sail = v; else delete w.sail; upd(); });
   el.querySelectorAll("[data-pmk]").forEach(b => b.onclick = () => {     /* a split / turning point into your waypoints, in its leg */
     const i = +b.dataset.pmk, w = rows[i], at = rows.slice(0, i).filter(r => r.flags & 1).length;
@@ -1787,6 +1864,7 @@ function selfTest() {
     const a = pl[0], b = pl[pl.length - 1];
     S.route.wps = [{ lat: a.lat, lon: a.lon, name: a.name, obj: a.id }, { lat: b.lat, lon: b.lon, name: b.name, obj: b.id }];
     S.route.sail = Math.floor(rnd() * 2); S.route.split = 0; S.route.avoid = true; S.route.clear = 50; S.route.margin = 50;
+    S.route.pass = /pass0/.test(location.hash) ? 0 : 500;          /* &pass0: the shortest way, by the minimum */
     const t0 = performance.now(); compute(); const ms = performance.now() - t0, c2 = ROUTE.check;
     const d0 = NAV.inv(ROUTE.pts[0].lat, ROUTE.pts[0].lon, a.lat, a.lon).s, d1 = NAV.inv(ROUTE.pts[ROUTE.pts.length - 1].lat, ROUTE.pts[ROUTE.pts.length - 1].lon, b.lat, b.lon).s;
     res.push({ n, pts: ROUTE.pts.length, hits: c2.hits.length, min: Math.round(c2.min * 10) / 10, dep: Math.round(d0 * 10) / 10, arr: Math.round(d1 * 10) / 10,
@@ -1826,6 +1904,11 @@ const APP = {
               S.route.sail = 0; S.route.split = 0; refresh(); fitRoute(); draw(); }
     const ps = location.hash.match(/pass=([^&]+)/);                 /* #pass=Alpha,Delta: a passage by names (demos) */
     if (ps) { const [x, y] = decodeURIComponent(ps[1]).split(","), f = n => (S.objects.find(o => o.name === n) || {}).id; passage(f(x), f(y)); }
+    const pv = location.hash.match(/ports=([^&]+)/);                /* #ports=Aviles;Ras Tanura: a voyage by port names, into the route (tests) */
+    if (pv && typeof PORTSUI !== "undefined") {
+      const L = PORTSUI.ports(), st = decodeURIComponent(pv[1]).split(";").map(n => L.find(p => p.name.toLowerCase() === n.toLowerCase() || p.wpi.toLowerCase() === n.toLowerCase()));
+      if (st.every(Boolean)) { PORTSUI.state().stops = st.map(p => p.i); PORTSUI.card(); PORTSUI.toRoute(); }
+    }
     const sp = location.hash.match(/spd=([\d.]+)/);               /* #spd=480: the speed (demos) */
     if (sp) { S.route.speed = +sp[1]; refresh(); }
     const zm = location.hash.match(/zoom=([\d.]+)/);              /* #zoom=6: closer (demos) */
