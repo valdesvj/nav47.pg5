@@ -7,7 +7,7 @@ waypoints. **The same C runs in your browser** (WebAssembly, one page, no server
 planning round the zones, port to port, flight, helicopter, supply, weather. Python tools on the PC show the
 calculator's screen, type on it, and bridge the ship's NMEA to it.
 
-**Version 2.0** (December 2026) is released for **DMCP5 3.58**: `NAV47.pg5` ([Install](#install-on-the-dm42n)). For an
+**Version 2.1** (December 2026) is released for **DMCP5 3.58**: `NAV47.pg5` ([Install](#install-on-the-dm42n)). For an
 older DMCP5, build the TinyUSB version yourself (`make USB=tinyusb`); it is not in the release.
 
 ![The almanac, the tides, the zones](docs/screens/1_almanac_tides.png)
