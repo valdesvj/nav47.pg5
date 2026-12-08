@@ -12,7 +12,7 @@ typedef struct {                     /* c47screen.py Almanac: one JD and positio
   Sun sun;
   double moon[4];                    /* gha dec hp sd */
   double planets[5][4];              /* [1..4]: gha dec sha hp (PLN3) */
-  double times[5];                   /* NTWA RISE TRAN SET NTWP (hours of the shown day, UT or local) */
+  double times[7];                   /* NTWA RISE TRAN SET NTWP CTWA CTWP (hours of the shown day, UT or local) */
   double illum, age;
   double star[59][3];                /* gha dec sha, [n] for n = 1..58 */
   unsigned char have_star[59];

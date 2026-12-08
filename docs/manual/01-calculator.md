@@ -87,7 +87,8 @@ The same views, bodies and symbols as Almanac 47 on the C47. Every view keeps th
 
 ARIES and the 8 bodies of the moment: the Sun, the Moon, a planet, the brightest stars above the horizon. For each:
 **GHA**, **Dec**, **Hc** (computed altitude) and **Zn** (true azimuth) from your position. At the bottom: sunrise,
-sunset, meridian passage, twilight, the semi-diameters, the Moon's phase and age.
+sunset, meridian passage and the Sun's SD; then the twilights, morning and evening, nautical (NAUT) and civil (CIVIL).
+The Moon's phase, age, HP and SD: on MOON.
 
 ### SPLIT, SKY, ALL SKY
 

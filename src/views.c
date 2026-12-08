@@ -38,6 +38,8 @@ void al_compute(Al *al, double j, double lat, double lon, double tz) {
   al->times[2] = sun_event(j0 + du, lat, lon, EV_TRAN);
   al->times[3] = sun_event(j0 + du, lat, lon, EV_SET);
   al->times[4] = sun_event(j0 + du, lat, lon, EV_NTWP);
+  al->times[5] = sun_event(j0 + du, lat, lon, EV_CTWA);
+  al->times[6] = sun_event(j0 + du, lat, lon, EV_CTWP);
   sun_at(&al->sun, j + du);
   moon_phase(&al->sun, &al->illum, &al->age);
   moon_pos(&al->sun, &al->moon[0], &al->moon[1], &al->moon[2], &al->moon[3]);
@@ -100,13 +102,7 @@ static const char *body_name(int id) {
   return id == 0 ? "SUN" : id == -1 ? "MOON" : id < 0 ? PNAME[-id - 1] : STAR_NAME47[id - 1];
 }
 const char *vbody_name(int id) { return body_name(id); }
-static void moon_disc(int cx, int cy, int r, double age, int south);
 static const char *daylight(double hc) { return hc > 0 ? "DAY" : hc > -12 ? "TWILIGHT" : "NIGHT"; }
-static const char *moon_word(const Al *al) {
-  if (99.5 <= al->illum) return "FULL";
-  if (0.5 > al->illum) return "NEW";
-  return 14.765 < al->age ? "WANING" : "WAXING";
-}
 static double ut_hours(double j) { return pmod(j + 0.5, 1.0) * 24; }
 
 static int chart_x(double zn, double off, double w, double x0) {
@@ -217,9 +213,6 @@ void view_almanac(Al *al) {
     c47_glyph(&SYMB, symbol(B[i].id), BL(y), 0);
     if (B[i].id > 0) c47_tiny_num(BL(y) + 7, 14, B[i].id);
   }
-  Moon47 mp;                                            /* the Moon as MOON draws it: new black, full white */
-  moon47_page(al->j, 0, &mp);
-  moon_disc(5, BL(12 * R + 1) + 5, 5, mp.age, 0);
   c47_show();
   header(al, al->j, "ALMANAC");
   table_heads(R, &X);
@@ -240,20 +233,19 @@ void view_almanac(Al *al) {
     f_zn(s, v->zn); nt_r(X.zn, y, s);
   }
   lcd_fill_rect(0, 11 * R, LCD_X, 1, 1);
-  /* the Sun's day and the Moon (Almanac 47's three footer lines in two) */
+  /* the Sun's day; then its twilights, morning and evening, nautical then civil (the Moon: on MOON) */
   f_hm(a, al->times[1]); f_hm(b, al->times[3]); f_hm(t, al->times[2]);
   sprintf(s, "RISE %s SET %s MER %s", a, b, t);
   nt(1, 11 * R + 2, s);
-  f_hm(a, al->times[0]); f_hm(b, al->times[4]);
   f_f1(t, al->sun.sd);
-  sprintf(s, "TWI %s %s SD %s", a, b, t);
+  sprintf(s, "SD %s", t);
   nt_r(399, 11 * R + 2, s);
-  char hp[24], sd[24];
-  f_f1(t, al->age); f_f1(hp, al->moon[2]); f_f1(sd, al->moon[3]);
-  sprintf(s, "MOON %ld%% %s  AGE %s d", (long)ipd(al->illum + 0.5), moon_word(al), t);
-  nt(16, 12 * R + 1, s);
-  sprintf(s, "HP %s  SD %s", hp, sd);
-  nt_r(399, 12 * R + 1, s);
+  f_hm(a, al->times[0]); f_hm(b, al->times[4]);
+  sprintf(s, "NAUT %s %s", a, b);
+  nt(1, 12 * R + 1, s);
+  f_hm(a, al->times[5]); f_hm(b, al->times[6]);
+  sprintf(s, "CIVIL %s %s", a, b);
+  nt(200, 12 * R + 1, s);
 }
 
 /* ---------------------------------------------------------------- charts */
