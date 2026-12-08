@@ -40,6 +40,10 @@ void al_compute(Al *al, double j, double lat, double lon, double tz) {
   al->times[4] = sun_event(j0 + du, lat, lon, EV_NTWP);
   al->times[5] = sun_event(j0 + du, lat, lon, EV_CTWA);
   al->times[6] = sun_event(j0 + du, lat, lon, EV_CTWP);
+  Sun sn;                                                /* the noon sight: the Sun's altitude at MER */
+  sun_at(&sn, j0 + du + al->times[2] / 24.0);
+  al->noon = 90.0 - fabs(lat - sn.dec);
+  al->noon_n = sn.dec > lat;
   sun_at(&al->sun, j + du);
   moon_phase(&al->sun, &al->illum, &al->age);
   moon_pos(&al->sun, &al->moon[0], &al->moon[1], &al->moon[2], &al->moon[3]);
@@ -233,10 +237,13 @@ void view_almanac(Al *al) {
     f_zn(s, v->zn); nt_r(X.zn, y, s);
   }
   lcd_fill_rect(0, 11 * R, LCD_X, 1, 1);
-  /* the Sun's day; then its twilights, morning and evening, nautical then civil (the Moon: on MOON) */
+  /* the Sun's day and its noon altitude; then its twilights, morning and evening, nautical then civil (the Moon: on MOON) */
   f_hm(a, al->times[1]); f_hm(b, al->times[3]); f_hm(t, al->times[2]);
   sprintf(s, "RISE %s SET %s MER %s", a, b, t);
   nt(1, 11 * R + 2, s);
+  f_dm(t, fabs(al->noon));                              /* the noon sight: the altitude at MER, the Sun's bearing */
+  sprintf(s, "ALT %s%s %s", al->noon < 0 ? "-" : "", t, al->noon_n ? "N" : "S");
+  nt(232, 11 * R + 2, s);
   f_f1(t, al->sun.sd);
   sprintf(s, "SD %s", t);
   nt_r(399, 11 * R + 2, s);
