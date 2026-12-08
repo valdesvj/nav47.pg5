@@ -84,6 +84,9 @@ dp calc_dp_bestl    $D F1 WAIT:3000
 cp docs/vessel/SEMISUB.DPV "$W/simdisk/NAV47/VESSEL.DPV"
 printf 'NAV47 DPOPS 1\nPLATFORM EXAMPLE PQ,26.7,50.5\nSIZE 40 30\nORIENT 030\nHEIGHT 45\nFACE AUTO\nSIDE STBD\nPARALLEL 1\nSTANDOFF 10\nTOL 30\nLOA 90\nLIM AZ 45\n' > "$W/simdisk/NAV47/DPOPS.TXT"
 dp calc_dp_semi     $D
+dp calc_dp_semi_bestl $D F1 WAIT:3000
+dp calc_dp_semi_fail $D 0 WAIT:300
+dp calc_abs_semi    $G F5 WAIT:500 DOT WAIT:300
 rm -f "$W/simdisk/NAV47/VESSEL.DPV" "$W/simdisk/NAV47/DPOPS.TXT"
 cp "$W/cfg0" "$W/simdisk/NAV47/NAV47.CFG"
 shot gps_mob        $G F3 $(w 900) RUN $(w 3)
@@ -110,6 +113,7 @@ if [ -n "$CH" ]; then
   web web_calc       1300,800  20 "tab=calc&gpsdemo&keys=F6,F6,F6,F1,ENTER"
   web web_heli       1400,1000 8  "tab=heli&ex=field"
   web web_dp         1400,1000 8  "tab=dp"
+  web web_dp_semi    1400,1000 8  "tab=dp&dpves=SEMISUB"
   web web_ports      1400,1000 12 "tab=route&ports=Ras%20Tanura;Rotterdam"
 fi
 # smaller files

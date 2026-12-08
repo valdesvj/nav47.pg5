@@ -20,15 +20,20 @@ SHEETS = {   # name: title, [(picture, label)] x 8
     "3_gps": ("NAV47 2.0 on the DM42n: the GPS", [
         ("gps_fix", "FIX"), ("gps_sats", "SATS"), ("gps_nav", "NAV: the passage monitor"), ("gps_bow", "BOW"),
         ("gps_chart", "the live CHART"), ("gps_dr", "DR: the fix lost"), ("gps_mob", "MOB"), ("gps_set", "GPSSET")]),
-    "4_dp_compass": ("NAV47 2.0 on the DM42n: DP OPS, the compass, the USB", [
-        ("calc_dp_wind", "DP OPS: BEST H, 25 kn"), ("calc_dp_bestl", "DP OPS: BEST L"),
-        ("calc_dp_fail", "DP OPS: the worst failure"), ("calc_abs", "ABS SKP"),
-        ("calc_compass", "COMPASS: gyro error"), ("calc_devcard", "the deviation card"),
-        ("calc_usb", "USB: the screen to the PC"), ("calc_anim", "ANIM: the Sun and the Moon")]),
+    "4_dp": ("NAV47 2.0 DP OPS: a DSV at DNV level 1, a semisub at level 2 (her own cw= cc= cd= tables)", [
+        ("calc_dp_wind", "DSV: BEST H, 25 kn"), ("calc_dp_bestl", "DSV: BEST L"),
+        ("calc_dp_fail", "DSV: the worst failure"), ("calc_abs", "DSV: ABS SKP"),
+        ("calc_dp_semi", "semisub L2: BEST H, 25 kn"), ("calc_dp_semi_bestl", "semisub L2: BEST L"),
+        ("calc_dp_semi_fail", "semisub L2: the worst failure"), ("calc_abs_semi", "semisub: ABS SKP")]),
     "5_web": ("NAV47 2.0 in the browser: the same C, compiled to WebAssembly", [
         ("web_route_plan", "Route: planned round the zones"), ("web_live", "Live: monitored by the GPS"),
         ("web_ports", "Port to port"), ("web_flight", "Flight"), ("web_heli", "Helicopter"),
-        ("web_dp", "DP"), ("web_compass", "Compass"), ("web_calc", "Calculator: the DM42n program")]),
+        ("web_dp_semi", "DP: the semisub, level 2"), ("web_compass", "Compass"), ("web_calc", "Calculator: the DM42n program")]),
+    "7_compass_mob_usb": ("NAV47 2.0 on the DM42n: the compass, MOB, the USB", [
+        ("calc_compass", "COMPASS: gyro error"), ("calc_devcard", "the deviation card"),
+        ("gps_mob", "MOB: the alarm"), ("gps_mob_fix", "MOB: back to the mark"),
+        ("gps_mob_bow", "MOB: BOW"), ("calc_usb", "USB: the screen to the PC"),
+        ("calc_anim", "ANIM: the Sun and the Moon"), ("web_gps", "the GPS in the browser")]),
 }
 CW, CH = 400, 240            # a cell: the DM42n's screen
 WEBW, WEBH = 560, 400        # a web cell

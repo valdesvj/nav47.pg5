@@ -1,1 +1,1 @@
-3222869 DPCAP47 0.7: PRINT writes a table (CSV) and a report (RTF), or the plot as a picture; IR is option 3
+c57c728 DPCAP47 0.8: DNV level 2 on the calculator (the vessel's own cw= cc= cd= tables); a semisub drawn as a box; DMCP5 3.58

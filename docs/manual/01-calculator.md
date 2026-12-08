@@ -19,8 +19,9 @@ The GPS pages have their own manual: [2. The GPS](02-gps.md).
 
 1. **Back up the calculator's disk.** Connect it by USB (SHIFT 0 → USB disk) and copy everything to your computer.
 2. Copy `NAV47.pg5` to the calculator's disk. Keep `DM42-x.yy.pg5` (Free42) there too, to go back.
-   - `build/NAV47.pg5` needs DMCP5 **3.58** or later (it uses DMCP's own serial console).
-   - `build/tinyusb/NAV47.pg5` works with **any** DMCP5 (NAV47 runs the USB itself).
+   - `NAV47.pg5` (the release, or `build/NAV47.pg5`) needs DMCP5 **3.58** or later (it uses DMCP's own serial console).
+   - For an older DMCP5, build `make USB=tinyusb` yourself: `build/tinyusb/NAV47.pg5` works with **any** DMCP5 (NAV47
+     runs the USB itself). It is not in the release.
 3. Press **RESET while holding F1** → **Load program** → `NAV47.pg5`.
 4. Open **SET** (`>>` `>>` then SET) and enter:
    - **LATITUDE** and **LONGITUDE** in DD.MMm (`26.30` = 26°30′), **+/−** for south or west;
@@ -253,7 +254,7 @@ the serial console the GPS uses.
 **SHIFT 0 → USB serial console** has the USB's switches together, each with its check box: *Screen to the PC*, *GPS:
 NMEA in (ch 2)*, *GPS: NMEA out (ch 2)*, and DMCP's own streams while NAV47 has the console on (*Send keys*, *Send
 printf*, *Send IR printer*). They are kept in `NAV47.CFG`. NAV47 needs DMCP5 3.58 for its console (`build/NAV47.pg5`);
-`build/tinyusb/NAV47.pg5` runs on any DMCP5. On the PC the calculator is found by name, or by DMCP5 3.58's USB ID
+`build/tinyusb/NAV47.pg5` (built yourself, not in the release) runs on any DMCP5. On the PC the calculator is found by name, or by DMCP5 3.58's USB ID
 0483:5740 ("STM32 USB Device").
 
 ---
@@ -316,15 +317,21 @@ a made-up 95 m × 22 m DP2 vessel with three bow tunnels and two azimuths.
 
 **DNV level 2.** A `.DPV` with the vessel's own coefficient tables (`cw=dir,Cx,Cy,Cn` wind, `cc=` current, `cd=`
 wave drift: the force on her in her axes, from `dir`, 0 ahead, clockwise; 0–180° given, the other side mirrored;
-linear between the points) is used for those forces instead of level 1's formulas, the same way as DPCAP47's PC
-program. The thrust, its losses and the 1.25 factor stay as level 1; ABS SKP stays the ABS method. The help line says
-**DNV L2**; LOAD says *(file, L2)*.
+linear between the points) is used for those forces instead of level 1's formulas. DPCAP47's engine reads them, so
+DPCAP47 0.8 on the calculator and its PC program give the same forces from the same file. The thrust, its losses and
+the 1.25 factor stay as level 1; ABS SKP stays the ABS method. The help line says **DNV L2**; LOAD says
+*(file, L2)*.
 
 **A semisub or a barge.** With `bowdeg=90` (no bow) the vessel is drawn as a box, the helideck forward.
 `docs/vessel/SEMISUB.DPV` is a made-up example: 90 m × 90 m, six azimuths in three redundancy pairs, made-up level 2
 tables to show the format. Copy it as `/NAV47/VESSEL.DPV` and put `LOA 90` in DPOPS.TXT.
 
 ![DP OPS: the semisub example, 25 kn, level 2](img/calc_dp_semi.png)
+
+BEST L and the worst failure work as for a ship. ABS SKP draws her ABS polar (level 1's forces, as the ABS method):
+
+![The semisub: BEST L](img/calc_dp_semi_bestl.png) ![The semisub: the worst failure](img/calc_dp_semi_fail.png)
+![The semisub: ABS SKP](img/calc_abs_semi.png)
 
 ---
 

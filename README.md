@@ -7,8 +7,8 @@ waypoints. **The same C runs in your browser** (WebAssembly, one page, no server
 planning round the zones, port to port, flight, helicopter, supply, weather. Python tools on the PC show the
 calculator's screen, type on it, and bridge the ship's NMEA to it.
 
-**Version 2.0** (December 2026) needs **DMCP5 3.58** for `NAV47.pg5`; `NAV47-tinyusb.pg5` runs on any DMCP5
-([Install](#install-on-the-dm42n)).
+**Version 2.0** (December 2026) is released for **DMCP5 3.58**: `NAV47.pg5` ([Install](#install-on-the-dm42n)). For an
+older DMCP5, build the TinyUSB version yourself (`make USB=tinyusb`); it is not in the release.
 
 ![The almanac, the tides, the zones](docs/screens/1_almanac_tides.png)
 
@@ -16,11 +16,13 @@ calculator's screen, type on it, and bridge the ship's NMEA to it.
 
 ![The GPS](docs/screens/3_gps.png)
 
-![DP OPS, the compass, the USB](docs/screens/4_dp_compass.png)
+![DP OPS: a DSV at level 1, a semisub at level 2](docs/screens/4_dp.png)
 
 ![The web page](docs/screens/5_web.png)
 
 ![The Python tools](docs/screens/6_python.png)
+
+![The compass, MOB, the USB](docs/screens/7_compass_mob_usb.png)
 
 *(Pictures from the program itself, the PC simulator and Chrome: `bash docs/manual/screens.sh`. A made-up route,
 platforms and GPS track; the menu bar's font stands in for the DMCP one.)*
@@ -146,10 +148,11 @@ so, at which heading, inside the thrusters' working limits (a bow tunnel at 30 %
   `.DPV`: the VESSEL line, or `/NAV47/VESSEL.DPV`. Without one, NAV47 uses a made-up 95 m x 22 m DP2 with three
   bow tunnels and two azimuths. Keep your real vessel's file on your disk, not in the repository.
 - **DNV level 2**: when the `.DPV` has the vessel's own coefficient tables (`cw=` wind, `cc=` current, `cd=` wave
-  drift, as DPCAP47's PC program reads them: 0–180° mirrored, linear between the points), DP OPS uses them for those
-  forces instead of level 1's formulas (thrust and its losses stay level 1's; ABS SKP stays the ABS method). The help
-  line says **DNV L2**, LOAD *(file, L2)*, the web's DP tab *DNV level 2*. `make test-dp` checks that tables made from
-  level 1's own forces give level 1's balance; the forces agree with DPCAP47's PC program to 5×10⁻⁶.
+  drift: 0–180° mirrored, linear between the points), DP OPS uses them for those forces instead of level 1's
+  formulas (thrust and its losses stay level 1's; ABS SKP stays the ABS method). The tables are read by DPCAP47's
+  engine (0.8), so NAV47, DPCAP47 on the calculator and DPCAP47's PC program use the same code and the same file.
+  The help line says **DNV L2**, LOAD *(file, L2)*, the web's DP tab *DNV level 2*. `make test-dp` checks that tables
+  made from level 1's own forces give level 1's balance; DPCAP47's `make pccheck` checks its level 2 against the PC's.
 - **A semisub or a barge**: `bowdeg=90` (no bow) draws her as a box, the helideck forward. The example
   `docs/vessel/SEMISUB.DPV`: a made-up 90 m × 90 m semisub, six azimuths in three pairs, made-up level 2 tables
   (replace them with your model tests' or CFD's); put `LOA 90` in DPOPS.TXT.
@@ -347,10 +350,10 @@ TinyUSB build) or by DMCP5 3.58's USB ID **0483:5740** ("STM32 USB Device": no S
 
 ## Install on the DM42n
 
-1. **Back up the calculator disk**, then copy the program to it (from the GitHub release, or `make both`):
-   `NAV47.pg5` for **DMCP5 3.58** or later (an older DMCP5 refuses to load it), or `NAV47-tinyusb.pg5` for any
-   DMCP5 (build/tinyusb/NAV47.pg5: the same program, it runs the USB itself). Also keep `DM42-x.yy.pg5` on the disk to go back
-   to Free42.
+1. **Back up the calculator disk**, then copy `NAV47.pg5` to it (from the GitHub release, or `make`). It needs
+   **DMCP5 3.58** or later (an older DMCP5 refuses to load it). For an older DMCP5, build `make USB=tinyusb`
+   (build/tinyusb/NAV47.pg5: the same program, it runs the USB itself; not in the release). Also keep `DM42-x.yy.pg5`
+   on the disk to go back to Free42.
 2. Press **RESET while holding F1** to open the DMCP menu, then **Load program → NAV47.pg5**.
 3. **SET** (`>>` `>>`, then SET): your position in DD.MMm (as Almanac 47: `26.30` = 26°30′, **+/−** for south / west)
    and **CLOCK TZ**: how far the calculator clock is from UT (+3 for a clock on Gulf time).

@@ -16,7 +16,7 @@ const DPTAB = (() => {
   let P = Object.assign({}, D0, JSON.parse(localStorage.getItem(KEY) || "{}"));
   let VES = localStorage.getItem(VKEY) || "";
   const dv = location.hash.match(/dpves=(\w+)/);             /* #dpves=SEMISUB: docs/vessel/SEMISUB.DPV, not saved (tests, pictures) */
-  if (dv) { try { const x = new XMLHttpRequest(); x.open("GET", "../docs/vessel/" + dv[1] + ".DPV", false); x.send(); if (x.responseText) VES = x.responseText; } catch (e) { /* file:// refused */ } }
+  if (dv) { try { const x = new XMLHttpRequest(); x.open("GET", "../docs/vessel/" + dv[1] + ".DPV", false); x.send(); if (x.responseText) { VES = x.responseText; const l = VES.match(/^\s*lpp\s*=\s*([\d.]+)/mi); if (l) P.loa = +l[1]; } } catch (e) { /* file:// refused */ } }
   let res = null, sweep = [], limw = null, csrc = "", err = "", quick = [];
   let ABS = { key: "", r: null, ms: 0 };                     /* ABS SKP: computed once a vessel / current / margin */
   /* the set-ups compared at a click: [side, parallel, label] */

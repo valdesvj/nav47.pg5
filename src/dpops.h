@@ -82,9 +82,7 @@ typedef struct {
      cc=dir,Cx,Cy,Cn  current  Fx = q B T Cx,      Fy = q ALC Cy,  Mz = q ALC Lpp Cn    q = rho_w Vc^2 / 2
      cd=dir,Cx,Cy,Cn  drift    Fx = rho g Hs^2 Lpp Cx, Fy = .. Lpp Cy, Mz = .. Lpp^2 Cn
    A force with no table keeps level 1's formula. Thrust and its losses stay level 1's; ABS SKP stays the ABS method. */
-#define DPO_L2_MAXP 73                  /* points a table: every 5 degrees round */
-typedef struct { int n; float dir[DPO_L2_MAXP], c[DPO_L2_MAXP][3]; } DpL2T;
-typedef struct { DpL2T t[3]; } DpL2;    /* wind, current, drift (about 3.5 KB: on the heap on the calculator) */
+/* DpL2 (wind, current, drift; about 3.5 KB: on the heap on the calculator) is DPCAP47's, in src/dp/dpcap.h */
 int  dpo_l2_parse(const char *text, DpL2 *l2);    /* the tables in a .DPV text: a bit each (1 wind, 2 current, 4 drift) */
 void dpo_l2_use(const DpL2 *l2);                  /* the tables dpo_eval uses from now on; NULL: level 1 */
 int  dpo_l2_bits(void);                           /* the tables in use: 0 level 1 */
