@@ -145,6 +145,14 @@ so, at which heading, inside the thrusters' working limits (a bow tunnel at 30 %
 - **The files**: the platform is `/NAV47/DPOPS.TXT`, made on the web page's **DP** tab. The vessel is a DPCAP47
   `.DPV`: the VESSEL line, or `/NAV47/VESSEL.DPV`. Without one, NAV47 uses a made-up 95 m x 22 m DP2 with three
   bow tunnels and two azimuths. Keep your real vessel's file on your disk, not in the repository.
+- **DNV level 2**: when the `.DPV` has the vessel's own coefficient tables (`cw=` wind, `cc=` current, `cd=` wave
+  drift, as DPCAP47's PC program reads them: 0–180° mirrored, linear between the points), DP OPS uses them for those
+  forces instead of level 1's formulas (thrust and its losses stay level 1's; ABS SKP stays the ABS method). The help
+  line says **DNV L2**, LOAD *(file, L2)*, the web's DP tab *DNV level 2*. `make test-dp` checks that tables made from
+  level 1's own forces give level 1's balance; the forces agree with DPCAP47's PC program to 5×10⁻⁶.
+- **A semisub or a barge**: `bowdeg=90` (no bow) draws her as a box, the helideck forward. The example
+  `docs/vessel/SEMISUB.DPV`: a made-up 90 m × 90 m semisub, six azimuths in three pairs, made-up level 2 tables
+  (replace them with your model tests' or CFD's); put `LOA 90` in DPOPS.TXT.
 
 ```
 NAV47 DPOPS 1

@@ -162,6 +162,63 @@ int main(void) {
   dpo_write(&p, buf, sizeof buf);
   DpPlat p2;
   CHECK(dpo_parse(buf, &p2, err, sizeof err) == 0 && p2.len == p.len && p2.side == p.side && p2.nlim == p.nlim, "DPOPS.TXT round trip: %s", err);
+  /* 6. level 2: tables made from level 1's own forces give level 1's balance; mirrored; parsing; off again */
+  {
+    static char txt[8000];
+    int k = 0;
+    const float V = 12, C = 1.0f, HS = 2.5f, TP = 8;
+    Env ew = { V, 0, 0, 0 }, ec = { 0, 0, 0, C }, ev = { 0, HS, TP, 0 };
+    float qw = 0.5f * 1.226f * V * V / 1000, qc = 0.5f * 1026.0f * C * C / 1000, qd = 1026.0f * 9.81f * HS * HS / 1000;
+    for (int d = 0; d <= 180; d += 10) {
+      float o[9];
+      dp_force_parts(&v, &ew, (float)d, o);
+      k += sprintf(txt + k, "cw=%d,%.9g,%.9g,%.9g\n", d, o[0] / (qw * v.afw), o[1] / (qw * v.alw), o[2] / (qw * v.alw * v.lpp));
+      dp_force_parts(&v, &ec, (float)d, o);
+      k += sprintf(txt + k, "cc = %d, %.9g, %.9g, %.9g   # spaces\n", d, o[3] / (qc * v.b * v.t), o[4] / (qc * v.alc), o[5] / (qc * v.alc * v.lpp));
+      dp_force_parts(&v, &ev, (float)d, o);
+      k += sprintf(txt + k, "CD=%d,%.9g,%.9g,%.9g\n", d, o[6] / (qd * v.lpp), o[7] / (qd * v.lpp), o[8] / (qd * v.lpp * v.lpp));
+    }
+    k += sprintf(txt + k, "cw=10,1,2\ncw=x,1,2,3\n# cw=20,9,9,9\n");      /* skipped: three numbers, not a number, a comment */
+    static DpL2 l2;
+    CHECK(dpo_l2_parse(txt, &l2) == 7, "level 2: three tables");
+    CHECK(l2.t[0].n == 36 && l2.t[1].n == 36 && l2.t[2].n == 36, "level 2: 0..180 mirrored to 36 points: %d %d %d", l2.t[0].n, l2.t[1].n, l2.t[2].n);
+    CHECK(dpo_l2_parse("name=X\nlpp=10\n", &l2) == 0, "level 2: none in a level 1 file");
+    dpo_l2_parse(txt, &l2);
+    DpWx wx = { 330, V / 0.514444f, 40, C / 0.514444f, 300, HS, TP };
+    float worst = 0;
+    int n = 0;
+    for (int h = 0; h < 360; h += 10) {
+      DpRes a, b;
+      dpo_l2_use(NULL);
+      dpo_eval(&v, &p, &wx, 1, (float)h, &a);
+      dpo_l2_use(&l2);
+      CHECK(dpo_l2_bits() == 7, "level 2 in use");
+      dpo_eval(&v, &p, &wx, 1, (float)h, &b);
+      for (int c = 0; c < 3; c++) {
+        float e = fabsf(a.env[c] - b.env[c]) / (1 + fabsf(a.env[c]));
+        if (e > worst) worst = e;
+      }
+      CHECK(a.held_lim == b.held_lim && a.fail_held == b.fail_held && a.rank == b.rank, "level 2 = level 1 at %03d: rank %d %d", h, a.rank, b.rank);
+      n++;
+    }
+    dpo_l2_use(NULL);
+    CHECK(worst < 1e-4f, "level 2 from level 1's forces: the push within 1e-4 (%.2g)", worst);
+    CHECK(dpo_l2_bits() == 0, "level 2 off again");
+    printf("6. level 2 tables made from level 1's forces: %d headings, both sides, the push within %.1e of level 1\n", n, worst);
+  }
+  /* 7. a semisub (bowdeg=90): drawn as a box, the ship's 7 points kept */
+  {
+    static Vessel s;
+    CHECK(dp_parse(&s, "name=SEMI\nlpp=90\nb=90\nt=20\nafw=3200\nalw=3200\nbowdeg=90\nthr=A1,AZD,38,-35,3800,0,1\n", err, sizeof err) == 0, "semisub: %s", err);
+    CHECK(dpo_box(&s) && !dpo_box(&v), "semisub a box, the example a ship");
+    DpPlat t = p;
+    t.loa = 90;
+    float h[7][2];
+    dpo_hull(&s, &t, 0, 0, 0, h);                 /* heading 000 at the origin: x east = starboard, y north = ahead */
+    CHECK(fabsf(h[1][1] - 45) < 0.01f && fabsf(h[5][1] - 45) < 0.01f && fabsf(h[1][0] + 45) < 0.01f && fabsf(h[5][0] - 45) < 0.01f,
+          "semisub: the bow square (%.1f,%.1f) (%.1f,%.1f)", h[1][0], h[1][1], h[5][0], h[5][1]);
+    printf("7. a semisub (bowdeg=90) is a 90 x 90 m box\n");
+  }
   /* ABS SKP: dpo_abs (the vessel's copy on the heap) = dp_abs, to the bit */
   {
     static AbsResult r1, r2;

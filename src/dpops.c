@@ -174,11 +174,15 @@ static float nominal(const DpPlat *p, int face) {
   return wrap(dpo_face_normal(p, face) + add[p->side]);
 }
 
+int dpo_box(const Vessel *v) { return v->bow >= 80 * D2R; }
+
 static void outline(const Vessel *v, const DpPlat *p, float o[7][2]) {   /* vessel frame: x forward, y starboard */
   float L = dpo_loa(v, p), B = v->b, h = L / 2;
-  float pts[7][2] = { { -h, -B / 2 }, { h - 0.18f * L, -B / 2 }, { h - 0.06f * L, -B * 0.3f }, { h, 0 },
-                      { h - 0.06f * L, B * 0.3f }, { h - 0.18f * L, B / 2 }, { -h, B / 2 } };
-  memcpy(o, pts, sizeof pts);
+  float ship[7][2] = { { -h, -B / 2 }, { h - 0.18f * L, -B / 2 }, { h - 0.06f * L, -B * 0.3f }, { h, 0 },
+                       { h - 0.06f * L, B * 0.3f }, { h - 0.18f * L, B / 2 }, { -h, B / 2 } };
+  /* a box (a semisub, a barge: no bow), the same 7 points: the corners and the bow's side in four */
+  float box[7][2] = { { -h, -B / 2 }, { h, -B / 2 }, { h, -B / 4 }, { h, 0 }, { h, B / 4 }, { h, B / 2 }, { -h, B / 2 } };
+  memcpy(o, dpo_box(v) ? box : ship, sizeof ship);
 }
 
 static void to_world(float hdg, float px, float py, float x, float y, float *wx, float *wy) {
@@ -288,6 +292,110 @@ static float use_of(const Vessel *v, int i, const Alloc *a, const float *tf, con
   return cap > 0 ? m / cap : 0;
 }
 
+/* ------------------------------------------------------------------ DNV level 2: the vessel's own tables */
+static const DpL2 *L2;
+
+static int l2_key(const char *s) {
+  if ((s[0] | 32) != 'c') return -1;
+  int c = s[1] | 32, k = c == 'w' ? 0 : c == 'c' ? 1 : c == 'd' ? 2 : -1;
+  if (k < 0) return -1;
+  s += 2;
+  while (*s == ' ' || *s == '\t') s++;
+  return *s == '=' ? k : -1;
+}
+
+int dpo_l2_parse(const char *text, DpL2 *l2) {
+  memset(l2, 0, sizeof *l2);
+  const char *p = text;
+  while (*p) {
+    char line[160];
+    int k = 0;
+    while (*p && *p != '\n') { if (k < (int)sizeof line - 1) line[k++] = *p; p++; }
+    if (*p) p++;
+    line[k] = 0;
+    char *h = strchr(line, '#');
+    if (h) *h = 0;
+    char *s = line;
+    while (*s == ' ' || *s == '\t') s++;
+    int t = l2_key(s);
+    if (t < 0) continue;
+    s = strchr(s, '=') + 1;
+    float f[4];
+    int n = 0, bad = 0;
+    for (;;) {                                         /* exactly four numbers, as the PC program takes them */
+      char *e;
+      float x = strtof(s, &e);
+      if (e == s) { bad = 1; break; }
+      if (n < 4) f[n] = x;
+      n++;
+      while (*e == ' ' || *e == '\t' || *e == '\r') e++;
+      if (*e == ',') { s = e + 1; continue; }
+      if (*e) bad = 1;
+      break;
+    }
+    if (bad || n != 4) continue;
+    DpL2T *T = &l2->t[t];
+    float d = fmodf(f[0], 360.0f);
+    if (d < 0) d += 360;
+    int i = 0;
+    while (i < T->n && T->dir[i] != d) i++;            /* the same direction again: the last one counts */
+    if (i == T->n) { if (T->n >= DPO_L2_MAXP) continue; T->n++; }
+    T->dir[i] = d; T->c[i][0] = f[1]; T->c[i][1] = f[2]; T->c[i][2] = f[3];
+  }
+  int bits = 0;
+  for (int t = 0; t < 3; t++) {
+    DpL2T *T = &l2->t[t];
+    if (!T->n) continue;
+    bits |= 1 << t;
+    float mx = 0;
+    for (int i = 0; i < T->n; i++) if (T->dir[i] > mx) mx = T->dir[i];
+    if (mx <= 180) {                                   /* 0..180 given: the other side mirrored */
+      int n0 = T->n;
+      for (int i = 0; i < n0 && T->n < DPO_L2_MAXP; i++)
+        if (T->dir[i] > 0 && T->dir[i] < 180) {
+          T->dir[T->n] = 360 - T->dir[i];
+          T->c[T->n][0] = T->c[i][0]; T->c[T->n][1] = -T->c[i][1]; T->c[T->n][2] = -T->c[i][2]; T->n++;
+        }
+    }
+    for (int i = 1; i < T->n; i++)                     /* by direction */
+      for (int j = i; j > 0 && T->dir[j - 1] > T->dir[j]; j--) {
+        float a = T->dir[j]; T->dir[j] = T->dir[j - 1]; T->dir[j - 1] = a;
+        for (int q = 0; q < 3; q++) { a = T->c[j][q]; T->c[j][q] = T->c[j - 1][q]; T->c[j - 1][q] = a; }
+      }
+  }
+  return bits;
+}
+
+void dpo_l2_use(const DpL2 *l2) { L2 = l2; }
+int dpo_l2_bits(void) {
+  int b = 0;
+  if (L2) for (int t = 0; t < 3; t++) if (L2->t[t].n) b |= 1 << t;
+  return b;
+}
+
+static void l2_coef(const DpL2T *T, float d, float c[3]) {   /* linear between the points, round the circle */
+  d = fmodf(d, 360.0f);
+  if (d < 0) d += 360;
+  int hi = 0;
+  while (hi < T->n && T->dir[hi] <= d) hi++;
+  int lo = hi - 1;
+  float dl, dh;
+  if (lo < 0) { lo = T->n - 1; dl = T->dir[lo] - 360; } else dl = T->dir[lo];
+  if (hi >= T->n) { hi = 0; dh = T->dir[0] + 360; } else dh = T->dir[hi];
+  float t = dh != dl ? (d - dl) / (dh - dl) : 0;
+  for (int q = 0; q < 3; q++) c[q] = T->c[lo][q] + t * (T->c[hi][q] - T->c[lo][q]);
+}
+
+void dpo_l2_force(const Vessel *v, const Env *e, float from, int k, float o[3]) {
+  float c[3], q;
+  o[0] = o[1] = o[2] = 0;
+  if (!L2 || !L2->t[k].n) return;
+  l2_coef(&L2->t[k], from, c);
+  if (k == 0) { q = 0.5f * 1.226f * e->wind * e->wind / 1000; o[0] = q * v->afw * c[0]; o[1] = q * v->alw * c[1]; o[2] = q * v->alw * v->lpp * c[2]; }
+  else if (k == 1) { q = 0.5f * 1026.0f * e->cur * e->cur / 1000; o[0] = q * v->b * v->t * c[0]; o[1] = q * v->alc * c[1]; o[2] = q * v->alc * v->lpp * c[2]; }
+  else { q = 1026.0f * 9.81f * e->hs * e->hs / 1000; o[0] = q * v->lpp * c[0]; o[1] = q * v->lpp * c[1]; o[2] = q * v->lpp * v->lpp * c[2]; }
+}
+
 void dpo_eval(Vessel *v, const DpPlat *p, const DpWx *w, int face, float hdg, DpRes *r) {
   memset(r, 0, sizeof *r);
   r->hdg = wrap(hdg); r->face = face;
@@ -300,6 +408,11 @@ void dpo_eval(Vessel *v, const DpPlat *p, const DpWx *w, int face, float hdg, Dp
   dp_force_parts(v, &ew, rw, ow);
   dp_force_parts(v, &ec, rc, oc);
   dp_force_parts(v, &ev, rv, ov);
+  if (L2) {                                        /* level 2: the vessel's own tables where it has them */
+    if (L2->t[0].n) dpo_l2_force(v, &ew, rw, 0, ow);
+    if (L2->t[1].n) dpo_l2_force(v, &ec, rc, 1, oc + 3);
+    if (L2->t[2].n) dpo_l2_force(v, &ev, rv, 2, ov + 6);
+  }
   float xc;
   r->wleft = lee(v, p, r->hdg, r->px, r->py, w->wfrom, &xc);
   float fy = ow[1] * r->wleft;

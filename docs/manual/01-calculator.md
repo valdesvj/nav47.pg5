@@ -314,6 +314,18 @@ The ABS limits are 1-minute means; SET's wind is a 10-minute mean.
 The vessel is a DPCAP47 `.DPV` file (`/NAV47/VESSEL.DPV`, or the VESSEL line of DPOPS.TXT). Without one NAV47 uses
 a made-up 95 m × 22 m DP2 vessel with three bow tunnels and two azimuths.
 
+**DNV level 2.** A `.DPV` with the vessel's own coefficient tables (`cw=dir,Cx,Cy,Cn` wind, `cc=` current, `cd=`
+wave drift: the force on her in her axes, from `dir`, 0 ahead, clockwise; 0–180° given, the other side mirrored;
+linear between the points) is used for those forces instead of level 1's formulas, the same way as DPCAP47's PC
+program. The thrust, its losses and the 1.25 factor stay as level 1; ABS SKP stays the ABS method. The help line says
+**DNV L2**; LOAD says *(file, L2)*.
+
+**A semisub or a barge.** With `bowdeg=90` (no bow) the vessel is drawn as a box, the helideck forward.
+`docs/vessel/SEMISUB.DPV` is a made-up example: 90 m × 90 m, six azimuths in three redundancy pairs, made-up level 2
+tables to show the format. Copy it as `/NAV47/VESSEL.DPV` and put `LOA 90` in DPOPS.TXT.
+
+![DP OPS: the semisub example, 25 kn, level 2](img/calc_dp_semi.png)
+
 ---
 
 ## Your files

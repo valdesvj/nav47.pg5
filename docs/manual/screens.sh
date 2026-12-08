@@ -80,6 +80,11 @@ dp() { cp "$W/cfg0" "$W/simdisk/NAV47/NAV47.CFG"; shot "$@"; }
 dp calc_dp_wind     $D
 dp calc_dp_fail     $D 0 WAIT:300
 dp calc_dp_bestl    $D F1 WAIT:3000
+# the semisub example (docs/vessel/SEMISUB.DPV, its level 2 tables) at the same platform, LOA 90
+cp docs/vessel/SEMISUB.DPV "$W/simdisk/NAV47/VESSEL.DPV"
+printf 'NAV47 DPOPS 1\nPLATFORM EXAMPLE PQ,26.7,50.5\nSIZE 40 30\nORIENT 030\nHEIGHT 45\nFACE AUTO\nSIDE STBD\nPARALLEL 1\nSTANDOFF 10\nTOL 30\nLOA 90\nLIM AZ 45\n' > "$W/simdisk/NAV47/DPOPS.TXT"
+dp calc_dp_semi     $D
+rm -f "$W/simdisk/NAV47/VESSEL.DPV" "$W/simdisk/NAV47/DPOPS.TXT"
 cp "$W/cfg0" "$W/simdisk/NAV47/NAV47.CFG"
 shot gps_mob        $G F3 $(w 900) RUN $(w 3)
 M="$G F3 $(w 900) RUN $(w 3) ENTER"            # a MOB marked, the alarm acknowledged
