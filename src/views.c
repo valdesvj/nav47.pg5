@@ -100,7 +100,7 @@ static const char *body_name(int id) {
   return id == 0 ? "SUN" : id == -1 ? "MOON" : id < 0 ? PNAME[-id - 1] : STAR_NAME47[id - 1];
 }
 const char *vbody_name(int id) { return body_name(id); }
-static int phase_now(double j) { Moon47 p; moon47_page(j, 0, &p); return moon47_name_index(&p); }   /* as MOON names it */
+static void moon_disc(int cx, int cy, int r, double age, int south);
 static const char *daylight(double hc) { return hc > 0 ? "DAY" : hc > -12 ? "TWILIGHT" : "NIGHT"; }
 static const char *moon_word(const Al *al) {
   if (99.5 <= al->illum) return "FULL";
@@ -217,7 +217,9 @@ void view_almanac(Al *al) {
     c47_glyph(&SYMB, symbol(B[i].id), BL(y), 0);
     if (B[i].id > 0) c47_tiny_num(BL(y) + 7, 14, B[i].id);
   }
-  c47_glyph(&SYMB, '0' + phase_now(al->j), BL(12 * R + 1), 0);
+  Moon47 mp;                                            /* the Moon as MOON draws it: new black, full white */
+  moon47_page(al->j, 0, &mp);
+  moon_disc(5, BL(12 * R + 1) + 5, 5, mp.age, 0);
   c47_show();
   header(al, al->j, "ALMANAC");
   table_heads(R, &X);
