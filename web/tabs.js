@@ -53,8 +53,8 @@ const TABS2 = (() => {
       const n = k < 6 ? -k : k - 5, name = k < 6 ? PL[k] : starNames[k - 6];
       out.push({ n, name, gha: o[4 * k], dec: o[4 * k + 1], hc: o[4 * k + 2], zn: o[4 * k + 3], rank: k < 6 ? -1 : bright.indexOf(k - 5) });
     }
-    const t = Array.from(o.subarray(256, 267));
-    return { b: out, times: t.slice(0, 5), illum: t[5], age: t[6], sunSD: t[7], moonHP: t[8], moonSD: t[9], aries: t[10] };
+    const t = Array.from(o.subarray(256, 271));
+    return { b: out, times: t.slice(0, 5).concat(t.slice(11, 13)), illum: t[5], age: t[6], sunSD: t[7], moonHP: t[8], moonSD: t[9], aries: t[10], noon: t[13], noonN: t[14] };
   }
   function headCard(title, extra) {
     const [lat, lon] = S().pos;
@@ -72,7 +72,8 @@ const TABS2 = (() => {
       <td class="num mono">${x.zn.toFixed(1).padStart(5, "0")}°</td></tr>`;
     const solar = b.slice(0, 6), st = b.slice(6).filter(x => x.hc > 10).sort((p, q) => p.rank - q.rank);
     Module._api_moon(jd());
-    const m = N().o(), names = ["Twilight (morning)", "Sunrise", "Meridian passage", "Sunset", "Twilight (evening)"];
+    const m = N().o(), names = ["Nautical twilight (morning)", "Sunrise", "Meridian passage", "Sunset", "Nautical twilight (evening)", "Civil twilight (morning)", "Civil twilight (evening)"],
+      order = [0, 5, 1, 2, 3, 6, 4];
     const kinds = ["new", "first quarter", "full", "last quarter"], dt = m[5] - jd(),
       phase = N().str(Module._api_moon_name(m[13])) + ` · ${kinds[m[6]]} in ${dt < 1 ? Math.round(dt * 24) + " h" : dt.toFixed(1) + " d"}`, next = [0, 1, 2, 3].map(i => [m[5 + 2 * i], ["New Moon", "First quarter", "Full Moon", "Last quarter"][m[6 + 2 * i]]]);
     el.innerHTML = `<div class="card">${headCard("Almanac", ` · GHA ♈ ${F().dm(A.aries, 3)}`)}
@@ -80,7 +81,8 @@ const TABS2 = (() => {
       <span class="chip">Moon HP ${A.moonHP.toFixed(1)}′ SD ${A.moonSD.toFixed(1)}′</span><span class="chip">${st.length} stars above 10°</span></div>
       <div class="two"><div><h3>The Sun, the Moon, the planets</h3><table><tr><th>Body</th><th class="num">GHA</th><th class="num">Dec</th><th class="num">Hc</th><th class="num">Zn</th></tr>
       ${solar.map(row).join("")}</table>
-      <h3>The Sun's day (${lab()})</h3><table>${names.map((t, i) => `<tr><td>${t}</td><td class="num mono">${F().hm(A.times[i])}</td></tr>`).join("")}</table>
+      <h3>The Sun's day (${lab()})</h3><table>${order.map(i => `<tr><td>${names[i]}</td><td class="num mono">${F().hm(A.times[i])}</td></tr>` + (i === 2 ?
+        `<tr><td>Altitude at meridian passage (noon sight)</td><td class="num mono">${A.noon < 0 ? "−" : ""}${F().dm(Math.abs(A.noon))} ${A.noonN ? "N" : "S"}</td></tr>` : "")).join("")}</table>
       <h3>The Moon</h3><table><tr><td>${phase}</td><td class="num">${m[0].toFixed(0)}% lit, ${m[1].toFixed(1)} d</td></tr>
       ${next.map(([t, k]) => `<tr><td>${k}</td><td class="num mono">${F().dt(t, off())} ${lab()}</td></tr>`).join("")}</table></div>
       <div><h3>Stars above 10°, the brightest first</h3><div class="scroll" style="max-height:640px"><table><tr><th>Star</th><th class="num">GHA</th><th class="num">Dec</th><th class="num">Hc</th><th class="num">Zn</th></tr>

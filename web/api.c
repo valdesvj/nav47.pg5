@@ -104,7 +104,8 @@ static Al al;
 static double WEB_DUT1;                       /* the page's UT1 - UTC (s); the Calculator tab's own is its SET DUT1 */
 K void api_set_dut1(double s) { WEB_DUT1 = s; }
 /* OUT: 64 bodies x (gha dec hc zn): the Sun, the Moon, Venus Mars Jupiter Saturn, stars 1..58;
- * then [256..] times NTWA RISE TRAN SET NTWP (hours of the shown day), illum, age, sun SD, moon HP, moon SD, aries */
+ * then [256..] times NTWA RISE TRAN SET NTWP (hours of the shown day), illum, age, sun SD, moon HP, moon SD, aries,
+ * [267..] times CTWA CTWP, the Sun's altitude at meridian passage, 1 if it then bears N */
 K int api_alm(double jd, double lat, double lon, double tz) {
   view_dut1 = WEB_DUT1;                       /* the almanac at UT1 = UTC + DUT1 */
   al_compute(&al, jd, lat, lon, tz);
@@ -119,7 +120,8 @@ K int api_alm(double jd, double lat, double lon, double tz) {
   #undef PUT
   for (int i = 0; i < 5; i++) OUT[256 + i] = al.times[i];
   OUT[261] = al.illum; OUT[262] = al.age; OUT[263] = al.sun.sd; OUT[264] = al.moon[2]; OUT[265] = al.moon[3];
-  OUT[266] = al.sun.aries;
+  OUT[266] = al.sun.aries; OUT[267] = al.times[5]; OUT[268] = al.times[6];
+  OUT[269] = al.noon; OUT[270] = al.noon_n;
   return k;
 }
 K const char *api_star_name(int n) { return STAR_NAME[n - 1]; }
