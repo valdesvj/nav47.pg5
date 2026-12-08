@@ -44,7 +44,7 @@ heading row kept in view as it scrolls. The **Live** tab shows the chart without
 |---|---|
 | the chart | Mercator or the globe; drag, zoom with the wheel, **Fit**; the coastline (Natural Earth); your objects and their keep-out zones; the plan in blue |
 | **The route's waypoints** | under the chart, wide, above the Plan: name, position, **Leg**, the object it is tied to, ↑ ↓ ✕; click the chart with **＋ Waypoint**, or type; **Reverse**, **Clear**, the Cape Town example |
-| **Route** | the route's name and library; **Passage**: from one object to another, round every zone; the sailing (RL, GC, CS), the ellipsoid, the split; *keep out of the zones* with a clearance (**pass zones by**: the least, the route the shortest that keeps it, a few metres over), **start / end** outside the objects (0 m: on their zone), **turning points**: at most 1–10 a leg round the zones (fewer turns, a little longer; "needs N" when there is no way with fewer); every point of the plan to 0.01′, rounded away from the zones and checked again |
+| **Route** | the route's name and library; **Passage**: from one object to another, round every zone; the sailing (RL, GC, CS), the ellipsoid, the split; *keep out of the zones* with a clearance (**pass zones by**: the least, the route the shortest that keeps it, a few metres over), **and by** a preferred distance **where there is room** (500 m from the zone's edge by default: in a dense field the middle of each gap, never under the clearance; 0: the shortest way), **start / end** outside the objects (0 m: on their zone), **turning points**: at most 1–10 a leg round the zones (fewer turns, a little longer; "needs N" when there is no way with fewer); every point of the plan to 0.01′, rounded away from the zones and checked again |
 | **Leg** sailing | each leg its own sailing (the waypoint table's and the Plan's **Leg**: route / RL / GC / CS): a great circle across the ocean, rhumb lines along the coast; drawn so on the chart and the globe; to the calculator in ROUTE.TXT (`LEGS`), which sails them the same |
 | **Plan** table | your waypoints' rows edited there too (name, position, leg); **Sail** the planned sailing; **✎** makes a split or turning point one of your waypoints |
 | **labels** | the chart's labels: all, your waypoints only, or off (zoomed out they crowd) |
@@ -155,7 +155,8 @@ code.
 
 **Flow**: your FLOW atlas (`.FLW`) as the calculator's T&F: the stream at the DR from HW−6 to HW+6. **Weather**
 (online, when you switch it on): the forecast hour by hour, rain radar and satellite clouds, with your route. **DP**:
-the platform for DP OPS (`DPOPS.TXT` for the calculator), and the vessel's **ABS SKP** (the ABS DPS Guide, Section 9): the
+the platform for DP OPS (`DPOPS.TXT` for the calculator; a vessel file with level 2 tables `cw= cc= cd=` uses them, a box for `bowdeg=90`; `#tab=dp&dpves=SEMISUB` opens the
+semisub example), and the vessel's **ABS SKP** (the ABS DPS Guide, Section 9): the
 polar of the limiting 1-minute wind intact and after the worst failure, SKP(a, b, c, d, e, NS), the current and the
 margin chosen; the same C as the calculator's ABS SKP page, the same numbers.
 

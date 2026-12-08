@@ -332,9 +332,13 @@ metres up, the column is 200 + F r / f and the row HOR + K / f · (1 − h / 20 
 platforms are drawn up to 4 times larger, so they stay visible. The live CHART draws the vessel at true length when it
 is at least 40 pixels.
 
-## 8. DP: DNV-ST-0111 level 1 and ABS SKP
+## 8. DP: DNV-ST-0111 level 1 and level 2, and ABS SKP
 
 `src/dp/dpcap.c` is DPCAP47's engine (copied by `make dpsync`, never edited here); `src/dpops.c` is NAV47's.
+**Level 2** is the engine's too (`dp_l2_parse`, `dp_l2_force`): the vessel file's `cw=`, `cc=`, `cd=` tables in
+place of the formulas below, where there is a table (wind: Fx = q A_F Cx, Fy = q A_L Cy, Mz = q A_L Lpp Cn with
+q = ½ ρ_air V²; current: q B T Cx, q A_LC Cy, q A_LC Lpp Cn with q = ½ ρ_w V_c²; drift: ρ g Hs² (Lpp Cx, Lpp Cy,
+Lpp² Cn)), linear between the directions, 0–180° mirrored. The ABS method never uses them.
 
 **DP OPS** uses **DNV-ST-0111 (December 2021), level 1**: the wind, current and wave-drift forces on the hull from the
 vessel's dimensions and areas, multiplied by the dynamic factor 1.25, against the thrusters' forces by an optimal

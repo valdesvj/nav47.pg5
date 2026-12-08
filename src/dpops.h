@@ -9,7 +9,8 @@
  *     off a face, on its centre line; parallel to the face (side to, the usual set-up) or turned within TOL degrees, then
  *     moved out along the centre line until no corner is closer than MINCLEAR; the heading with the most margin found
  *   - working limits: a thruster's thrust capped (LIM TUN 30) in the intact case; after a failure, full thrust
- * Static, as DNV's level 1 (x 1.25): not the vessel's own DP consequence analysis; planning, not operations.
+ * Level 2 when the vessel's file has its own coefficient tables (cw= cc= cd=, below). Static (x 1.25): not the
+ * vessel's own DP consequence analysis; planning, not operations.
  * Plain C, no DMCP: the calculator, the simulator, the web page (WebAssembly) and the PC tests share it.
  * Axes: the world x east, y north (m, the platform's centre at 0, 0); the vessel x forward, y to starboard.
  * Copyright (C) 2026 Victor Valdes - GPL-3.0-or-later. */
@@ -73,6 +74,20 @@ typedef struct {
   float f[MAX_THR][2];                  /* intact: each thruster's force, kN (forward, starboard) */
   float ff[MAX_THR][2];                 /* after the worst failure */
 } DpRes;
+
+/* DNV-ST-0111 level 2: the vessel's own coefficient tables, the cw= cc= cd= lines of its .DPV (DPCAP47's PC program
+   reads the same lines: tools/dpcap/methods.py Extras). The force on the vessel in its axes, the direction it comes
+   from (0 ahead, clockwise), linear between the points; given 0..180 only, the other side is mirrored.
+     cw=dir,Cx,Cy,Cn  wind     Fx = q AF Cx,       Fy = q AL Cy,   Mz = q AL Lpp Cn     q = rho_air V^2 / 2
+     cc=dir,Cx,Cy,Cn  current  Fx = q B T Cx,      Fy = q ALC Cy,  Mz = q ALC Lpp Cn    q = rho_w Vc^2 / 2
+     cd=dir,Cx,Cy,Cn  drift    Fx = rho g Hs^2 Lpp Cx, Fy = .. Lpp Cy, Mz = .. Lpp^2 Cn
+   A force with no table keeps level 1's formula. Thrust and its losses stay level 1's; ABS SKP stays the ABS method. */
+/* DpL2 (wind, current, drift; about 3.5 KB: on the heap on the calculator) is DPCAP47's, in src/dp/dpcap.h */
+int  dpo_l2_parse(const char *text, DpL2 *l2);    /* the tables in a .DPV text: a bit each (1 wind, 2 current, 4 drift) */
+void dpo_l2_use(const DpL2 *l2);                  /* the tables dpo_eval uses from now on; NULL: level 1 */
+int  dpo_l2_bits(void);                           /* the tables in use: 0 level 1 */
+void dpo_l2_force(const Vessel *v, const Env *e, float from, int k, float o[3]);   /* table k's force (kN, kNm), x 1 */
+int  dpo_box(const Vessel *v);                    /* 1: drawn as a box, not a ship (bowdeg 80 or more: a semisub, a barge) */
 
 void dpo_default(DpPlat *p);
 int  dpo_parse(const char *text, DpPlat *p, char *err, int errn);   /* DPOPS.TXT; 0 ok */

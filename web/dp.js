@@ -15,6 +15,8 @@ const DPTAB = (() => {
                acur: -1, amargin: 20 };                    /* ABS SKP: the current (-1 today's, 0.5 .. 3 kn), the margin % */
   let P = Object.assign({}, D0, JSON.parse(localStorage.getItem(KEY) || "{}"));
   let VES = localStorage.getItem(VKEY) || "";
+  const dv = location.hash.match(/dpves=(\w+)/);             /* #dpves=SEMISUB: docs/vessel/SEMISUB.DPV, not saved (tests, pictures) */
+  if (dv) { try { const x = new XMLHttpRequest(); x.open("GET", "../docs/vessel/" + dv[1] + ".DPV", false); x.send(); if (x.responseText) { VES = x.responseText; const l = VES.match(/^\s*lpp\s*=\s*([\d.]+)/mi); if (l) P.loa = +l[1]; } } catch (e) { /* file:// refused */ } }
   let res = null, sweep = [], limw = null, csrc = "", err = "", quick = [];
   let ABS = { key: "", r: null, ms: 0 };                     /* ABS SKP: computed once a vessel / current / margin */
   /* the set-ups compared at a click: [side, parallel, label] */
@@ -213,8 +215,8 @@ const DPTAB = (() => {
     const h = res.hdg * Math.PI / 180, f = [Math.sin(h), Math.cos(h)], sb = [Math.cos(h), -Math.sin(h)];
     const at = (x, y) => [res.px + x * f[0] + y * sb[0], res.py + x * f[1] + y * sb[1]];
     const [hx, hy] = at(V.loa * 0.33, 0);
-    g.beginPath(); g.arc(X(hx), Y(hy), V.b * 0.32 * k, 0, 2 * Math.PI); g.fillStyle = "#3d444c"; g.fill();
-    g.save(); g.translate(X(hx), Y(hy)); g.rotate(h + Math.PI / 2); g.fillStyle = "#fff"; g.font = `bold ${Math.max(8, V.b * 0.35 * k)}px system-ui`;
+    g.beginPath(); g.arc(X(hx), Y(hy), Math.min(V.b * 0.32, V.loa * 0.13) * k, 0, 2 * Math.PI); g.fillStyle = "#3d444c"; g.fill();
+    g.save(); g.translate(X(hx), Y(hy)); g.rotate(h + Math.PI / 2); g.fillStyle = "#fff"; g.font = `bold ${Math.max(8, Math.min(V.b * 0.35, V.loa * 0.14) * k)}px system-ui`;
     g.textBaseline = "middle"; g.fillText("H", 0, 0); g.restore();
     /* the thrusters: their load (intact) a disc, their force an arrow; the weather's whole push, thick, at midships (t) */
     const TF = 9.80665, fmax = Math.max(res.fmag, ...V.thr.map((t, i) => Math.hypot(res.f[i][0], res.f[i][1])), 1);
@@ -372,7 +374,7 @@ const DPTAB = (() => {
           <option value="0:0">stern to</option><option value="3:0">bow to</option></select></label></div>
        <div class="controls"><label title="the middle of the side (or the stern, the bow) this far off the face">Standoff ${num("standoff", P.standoff)} m</label>
         <label title="a turned heading: no corner closer to the face than this">corners ≥ ${num("mincl", P.mincl, 1)} m</label><label>Heading ± ${num("tol", P.tol, 5)}° of square</label></div></div>
-      <div class="card"><h2>Vessel <span class="meta">${res ? esc(N().str(Module._api_dp_vname())) : ""}</span></h2>
+      <div class="card"><h2>Vessel <span class="meta">${res ? esc(N().str(Module._api_dp_vname())) : ""}${res && Module._api_dp_l2() ? " · DNV level 2: her own " + ["wind", "current", "drift"].filter((_, i) => Module._api_dp_l2() & (1 << i)).join(", ") + " coefficients" : ""}</span></h2>
        <div class="controls"><label>LOA ${num("loa", P.loa)} m</label><label>Working limits <input id="dp_lims" value="${esc(P.lims)}" style="width:150px" title="TYPE % or NAME %: TUN 30, BT3 40, AZ 80"></label></div>
        <details><summary>The vessel file (DPCAP47 .DPV) ${VES ? "· yours" : "· the example: 95 m, three bow tunnels, two azimuths (made up)"}</summary>
         <textarea id="dp_ves" spellcheck="false" style="width:100%;height:220px;font:12px ui-monospace,monospace">${esc(VES || N().str(Module._api_dp_example_vessel()))}</textarea>

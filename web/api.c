@@ -314,6 +314,7 @@ K int api_stream_now(int i, double jd) {
 /* ---------------------------------------------------------------- DP OPS (src/dpops.c, DPCAP47's engine): the
    platform's DPOPS.TXT and the vessel's .DPV as text, the weather, the best heading or a heading's balance */
 static Vessel DV;
+static DpL2 DL2;                        /* the vessel's level 2 tables */
 static DpPlat DPP;
 static DpWx DW;
 static DpRes DR;
@@ -326,7 +327,9 @@ K int api_dp_set(const char *plat, const char *vessel) {
   DERR[0] = 0;
   if (dpo_parse(plat, &DPP, DERR, sizeof DERR)) return 1;
   memset(&DV, 0, sizeof DV);
+  dpo_l2_use(NULL);
   if (dp_parse(&DV, vessel && *vessel ? vessel : DPO_EXAMPLE_VESSEL, DERR, sizeof DERR)) return 2;
+  dpo_l2_use(dpo_l2_parse(vessel && *vessel ? vessel : "", &DL2) ? &DL2 : NULL);
   dp_prepare(&DV);
   dpo_limits(&DV, &DPP);
   return 0;
@@ -334,6 +337,8 @@ K int api_dp_set(const char *plat, const char *vessel) {
 K const char *api_dp_vname(void) { return DV.name; }
 K const char *api_dp_tname(int i) { return i >= 0 && i < DV.nthr ? DV.thr[i].name : ""; }
 K const char *api_dp_ttype(int i) { return i >= 0 && i < DV.nthr ? DP_TYPE[DV.thr[i].type] : ""; }
+/* the level 2 tables in use: 1 wind, 2 current, 4 drift (0: level 1's formulas) */
+K int api_dp_l2(void) { return dpo_l2_bits(); }
 /* OUT: lpp, b, loa, nthr, then a thruster: x, y, group, full kN, limit */
 K void api_dp_vessel(void) {
   OUT[0] = DV.lpp; OUT[1] = DV.b; OUT[2] = dpo_loa(&DV, &DPP); OUT[3] = DV.nthr;

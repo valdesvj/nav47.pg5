@@ -13,6 +13,7 @@
 #define DPVESSEL   "/NAV47/VESSEL.DPV"
 typedef struct {
   Vessel v;
+  DpL2 l2;                                      /* the vessel's level 2 tables (cw= cc= cd=), if its file has them */
   DpPlat p;
   DpWx w;
   DpRes r;
@@ -84,12 +85,18 @@ static void dp_load(void) {
   free(t);
   t = read_text(DP->p.vessel[0] ? DP->p.vessel : DPVESSEL);
   memset(&DP->v, 0, sizeof DP->v);
+  memset(&DP->l2, 0, sizeof DP->l2);
+  dpo_l2_use(NULL);
   if (!t || dp_parse(&DP->v, t, err, sizeof err)) {
     if (t && !DP->msg[0]) snprintf(DP->msg, sizeof DP->msg, "vessel: %.30s", err);
     memset(&DP->v, 0, sizeof DP->v);
     dp_parse(&DP->v, DPO_EXAMPLE_VESSEL, err, sizeof err);
     strcpy(DP->vsrc, "example");
-  } else strcpy(DP->vsrc, "file");
+  } else {
+    int l2 = dpo_l2_parse(t, &DP->l2);
+    strcpy(DP->vsrc, l2 ? "file, L2" : "file");
+    dpo_l2_use(l2 ? &DP->l2 : NULL);
+  }
   free(t);
   dp_prepare(&DP->v);
   dpo_limits(&DP->v, &DP->p);
@@ -258,7 +265,7 @@ static void dp_picture(void) {
     }
   for (int i = 0; i < 7; i++) gfx_line(PX(hull[i][0]), PY(hull[i][1]), PX(hull[(i + 1) % 7][0]), PY(hull[(i + 1) % 7][1]), 1);
   float L = dpo_loa(&d->v, &d->p), h = r->hdg * (float)(M_PI / 180), fx = sinf(h), fy = cosf(h), sbx = cosf(h), sby = -sinf(h);
-  gfx_circle(PX(r->px + fx * L * 0.33f), PY(r->py + fy * L * 0.33f), imax(2, (int)lroundf(d->v.b * 0.32f * sc)), 1);
+  gfx_circle(PX(r->px + fx * L * 0.33f), PY(r->py + fy * L * 0.33f), imax(2, (int)lroundf(fminf(d->v.b * 0.32f, L * 0.13f) * sc)), 1);   /* the helideck: a ship's width, at most a deck's */
   /* the thrusters' forces: an arrow each, from the thruster, the longest 26 px; the weather's push, thick, at midships */
   float (*F)[2] = d->showfail ? r->ff : r->f, fmax = r->fmag;
   for (int i = 0; i < d->v.nthr; i++) fmax = fmaxf(fmax, hypotf(F[i][0], F[i][1]));
@@ -372,8 +379,9 @@ void draw_dp(void) {
     char b[48];
     if (d->msg[0]) snprintf(b, sizeof b, "%s", d->msg);
     else if (r->mid > d->p.standoff + 0.05f || r->clear < d->p.standoff - 0.05f) snprintf(b, sizeof b, "MID %.1fm CORNER %.1fm", r->mid, r->clear);
-    else strcpy(b, ". ABS SKP   BST: H / L");
+    else strcpy(b, dpo_l2_bits() ? ". ABS  BST: H / L  DNV L2" : ". ABS SKP   BST: H / L");
     gfx_rect(0, MENU_Y - LH - 1, 165, LH, 0);                /* the weather push's tonnes keep their place (x 166+) */
+    for (int n = (int)strlen(b); n > 0 && text_width(&TINY, b) > 162; ) b[--n] = 0;   /* cut to fit, never over them */
     draw_text(&TINY, 2, MENU_Y - LH, b, 0);
   }
 }
@@ -417,7 +425,7 @@ void dp_soft(int fn) {
   else if (fn == 1) { d->p.face = d->p.face >= 3 ? -1 : d->p.face + 1; dp_save_plat(); if (d->p.face >= 0) d->face = d->p.face; dp_reset(); }
   else if (fn == 2) { d->p.side = (d->p.side + 1) % DPS_N; dp_save_plat(); dp_reset(); }
   else if (fn == 3) { go(PG_DPIN); d->sel = 0; d->edit = -1; }
-  else if (fn == 4) { dp_load(); dp_reset(); if (!d->msg[0]) snprintf(d->msg, sizeof d->msg, "%.14s, %.20s (%.7s)", d->p.name, d->v.name, d->vsrc); }
+  else if (fn == 4) { dp_load(); dp_reset(); if (!d->msg[0]) snprintf(d->msg, sizeof d->msg, "%.20s (%s)", d->v.name, d->vsrc); }
   else go(PG_VALM);
 }
 

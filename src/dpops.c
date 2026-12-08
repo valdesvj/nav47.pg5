@@ -174,11 +174,15 @@ static float nominal(const DpPlat *p, int face) {
   return wrap(dpo_face_normal(p, face) + add[p->side]);
 }
 
+int dpo_box(const Vessel *v) { return v->bow >= 80 * D2R; }
+
 static void outline(const Vessel *v, const DpPlat *p, float o[7][2]) {   /* vessel frame: x forward, y starboard */
   float L = dpo_loa(v, p), B = v->b, h = L / 2;
-  float pts[7][2] = { { -h, -B / 2 }, { h - 0.18f * L, -B / 2 }, { h - 0.06f * L, -B * 0.3f }, { h, 0 },
-                      { h - 0.06f * L, B * 0.3f }, { h - 0.18f * L, B / 2 }, { -h, B / 2 } };
-  memcpy(o, pts, sizeof pts);
+  float ship[7][2] = { { -h, -B / 2 }, { h - 0.18f * L, -B / 2 }, { h - 0.06f * L, -B * 0.3f }, { h, 0 },
+                       { h - 0.06f * L, B * 0.3f }, { h - 0.18f * L, B / 2 }, { -h, B / 2 } };
+  /* a box (a semisub, a barge: no bow), the same 7 points: the corners and the bow's side in four */
+  float box[7][2] = { { -h, -B / 2 }, { h, -B / 2 }, { h, -B / 4 }, { h, 0 }, { h, B / 4 }, { h, B / 2 }, { -h, B / 2 } };
+  memcpy(o, dpo_box(v) ? box : ship, sizeof ship);
 }
 
 static void to_world(float hdg, float px, float py, float x, float y, float *wx, float *wy) {
@@ -288,6 +292,14 @@ static float use_of(const Vessel *v, int i, const Alloc *a, const float *tf, con
   return cap > 0 ? m / cap : 0;
 }
 
+/* ------------------------------------------------------------------ DNV level 2: the vessel's own tables
+   DPCAP47's engine reads and interpolates them (dp_l2_parse, dp_l2_force in src/dp/dpcap.c); the tables in use are its
+   dp_l2, so its dp_force uses them too and its ABS steps do not. */
+int dpo_l2_parse(const char *text, DpL2 *l2) { return dp_l2_parse(text, l2); }
+void dpo_l2_use(const DpL2 *l2) { dp_l2 = l2; }
+int dpo_l2_bits(void) { return dp_l2_bits(dp_l2); }
+void dpo_l2_force(const Vessel *v, const Env *e, float from, int k, float o[3]) { dp_l2_force(v, dp_l2, e, from, k, o); }
+
 void dpo_eval(Vessel *v, const DpPlat *p, const DpWx *w, int face, float hdg, DpRes *r) {
   memset(r, 0, sizeof *r);
   r->hdg = wrap(hdg); r->face = face;
@@ -300,6 +312,11 @@ void dpo_eval(Vessel *v, const DpPlat *p, const DpWx *w, int face, float hdg, Dp
   dp_force_parts(v, &ew, rw, ow);
   dp_force_parts(v, &ec, rc, oc);
   dp_force_parts(v, &ev, rv, ov);
+  if (dp_l2) {                                     /* level 2: the vessel's own tables where it has them */
+    if (dp_l2->t[0].n) dpo_l2_force(v, &ew, rw, 0, ow);
+    if (dp_l2->t[1].n) dpo_l2_force(v, &ec, rc, 1, oc + 3);
+    if (dp_l2->t[2].n) dpo_l2_force(v, &ev, rv, 2, ov + 6);
+  }
   float xc;
   r->wleft = lee(v, p, r->hdg, r->px, r->py, w->wfrom, &xc);
   float fy = ow[1] * r->wleft;

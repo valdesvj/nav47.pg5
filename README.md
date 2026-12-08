@@ -1,7 +1,31 @@
-# NAV47 — Almanac 47 + Zones 47 + Tide 47 for the DM42n
+# NAV47 — a navigation computer for the DM42n: almanac, tides, zones, passage, GPS, DP
 
-**NAV47.pg5** is a native DMCP5 program in C for the SwissMicros **DM42n**. It joins three of the "47"
-projects into one navigation computer:
+**NAV47.pg5** is a native DMCP5 program in C for the SwissMicros **DM42n**. It joins three of the "47" projects
+(Almanac 47, Tide 47, Zones 47) into one navigation computer and adds passage planning, a GPS with route monitoring
+(NMEA in and out), DP station keeping off a platform (DNV-ST-0111, ABS SKP), the compass, your platforms and
+waypoints. **The same C runs in your browser** (WebAssembly, one page, no server), with the web's own tabs: route
+planning round the zones, port to port, flight, helicopter, supply, weather. Python tools on the PC show the
+calculator's screen, type on it, and bridge the ship's NMEA to it.
+
+**Version 2.1** (December 2026) is released for **DMCP5 3.58**: `NAV47.pg5` ([Install](#install-on-the-dm42n)). For an
+older DMCP5, build the TinyUSB version yourself (`make USB=tinyusb`); it is not in the release.
+
+![The almanac, the tides, the zones](docs/screens/1_almanac_tides.png)
+
+![Passage planning](docs/screens/2_passage.png)
+
+![The GPS](docs/screens/3_gps.png)
+
+![DP OPS: a DSV at level 1, a semisub at level 2](docs/screens/4_dp.png)
+
+![The web page](docs/screens/5_web.png)
+
+![The Python tools](docs/screens/6_python.png)
+
+![The compass, MOB, the USB](docs/screens/7_compass_mob_usb.png)
+
+*(Pictures from the program itself, the PC simulator and Chrome: `bash docs/manual/screens.sh`. A made-up route,
+platforms and GPS track; the menu bar's font stands in for the DMCP one.)*
 
 **Manuals**, with pictures: [the calculator](docs/manual/01-calculator.md), [the GPS and connecting it to a
 serial line](docs/manual/02-gps.md), [the web page](docs/manual/03-web.md), [formulas, accuracy and
@@ -32,14 +56,26 @@ text is in Almanac 47's **C47 standard font** (GRFNT 21) on 16-pixel rows, drawn
 simulator shows is what the DM42n shows); the DMCP system font is kept for the menu bar. On the DM42n a view takes
 about 0.1 s (battery).
 
-![NAV47 views](docs/views1.png)
+## The web page and the Python tools
 
-![MOON47, ANIM, TIDE, ROUTE](docs/views2.png)
+`web/index.html`, opened as a file (no server; Chrome or Edge for the GPS's Web Serial), runs the calculator's own C engines compiled to
+WebAssembly, and the DM42n program itself on the **Calculator** tab. Its tabs: **Route** (a chart, your objects and
+their keep-out zones, the route planned round them by a clearance and a preferred distance where there is room,
+**Port to port** along the sea lanes with Suez / Panama and the Emission Control Areas, the plan as CSV, NMEA, GPX
+and ROUTE.TXT for the calculator), **Live** (the route monitored by the GPS, the bow view), **Flight** (airport to
+airport, great circles or airways), **Helicopter** (rounds of your platforms, refuelling), **Supply**, **Weather**
+(online forecast, radar, clouds), **Almanac**, **Sky**, **Tide**, **Flow**, **Zones**, **DP** (the platform for DP
+OPS, BEST H / BEST L, ABS SKP), **GPS** (Web Serial: a GPS, a log, a demo; the bridge to the DM42n), **Compass**
+(gyro error, deviation cards), **Settings**. The manual: [3. The web page](docs/manual/03-web.md).
 
-![TIDE, ROUTE, ZONES, SET](docs/views3.png)
+Python on the PC (`pip install -r requirements.txt`):
 
-*(Simulator pictures; the menu bar's font stands in for the DMCP one. The TIDE page with streams uses Tide 47's
-synthetic atlas: the real atlas is private.)*
+| | |
+|---|---|
+| `tools/dm42view.py` | the calculator's screen live in a terminal, PNGs, the PC keyboard as its keys, C47 commands ([below](#the-screen-on-your-pc-usb)) |
+| `tools/nmea_bridge.py` | the ship's NMEA (serial, UDP, TCP, gpsd, a log) to the calculator ([GPS](#gps-the-fix-the-passage-dr)) |
+| `tools/vessel_bmp.py` | a photo of your vessel as `BOW.BMP` / `SHIP.BMP` |
+| `tools/gen_tides.py`, `make ticon-pick` | your tide stations and FLOW atlas as `.TID` / `.FLW`; TICON-3's gauges of your regions |
 
 ## ROUTE: passage planning
 
@@ -111,6 +147,15 @@ so, at which heading, inside the thrusters' working limits (a bow tunnel at 30 %
 - **The files**: the platform is `/NAV47/DPOPS.TXT`, made on the web page's **DP** tab. The vessel is a DPCAP47
   `.DPV`: the VESSEL line, or `/NAV47/VESSEL.DPV`. Without one, NAV47 uses a made-up 95 m x 22 m DP2 with three
   bow tunnels and two azimuths. Keep your real vessel's file on your disk, not in the repository.
+- **DNV level 2**: when the `.DPV` has the vessel's own coefficient tables (`cw=` wind, `cc=` current, `cd=` wave
+  drift: 0–180° mirrored, linear between the points), DP OPS uses them for those forces instead of level 1's
+  formulas (thrust and its losses stay level 1's; ABS SKP stays the ABS method). The tables are read by DPCAP47's
+  engine (0.8), so NAV47, DPCAP47 on the calculator and DPCAP47's PC program use the same code and the same file.
+  The help line says **DNV L2**, LOAD *(file, L2)*, the web's DP tab *DNV level 2*. `make test-dp` checks that tables
+  made from level 1's own forces give level 1's balance; DPCAP47's `make pccheck` checks its level 2 against the PC's.
+- **A semisub or a barge**: `bowdeg=90` (no bow) draws her as a box, the helideck forward. The example
+  `docs/vessel/SEMISUB.DPV`: a made-up 90 m × 90 m semisub, six azimuths in three pairs, made-up level 2 tables
+  (replace them with your model tests' or CFD's); put `LOA 90` in DPOPS.TXT.
 
 ```
 NAV47 DPOPS 1
@@ -305,10 +350,12 @@ TinyUSB build) or by DMCP5 3.58's USB ID **0483:5740** ("STM32 USB Device": no S
 
 ## Install on the DM42n
 
-1. **Back up the calculator disk**, then copy `NAV47.pg5` (from `make`, or the GitHub release) to it. Also keep `DM42-x.yy.pg5` on the disk to go back
-   to Free42.
+1. **Back up the calculator disk**, then copy `NAV47.pg5` to it (from the GitHub release, or `make`). It needs
+   **DMCP5 3.58** or later (an older DMCP5 refuses to load it). For an older DMCP5, build `make USB=tinyusb`
+   (build/tinyusb/NAV47.pg5: the same program, it runs the USB itself; not in the release). Also keep `DM42-x.yy.pg5`
+   on the disk to go back to Free42.
 2. Press **RESET while holding F1** to open the DMCP menu, then **Load program → NAV47.pg5**.
-3. **SET** (key `>>`, then SET): your position in DD.MMm (as Almanac 47: `26.30` = 26°30′, **+/−** for south / west)
+3. **SET** (`>>` `>>`, then SET): your position in DD.MMm (as Almanac 47: `26.30` = 26°30′, **+/−** for south / west)
    and **CLOCK TZ**: how far the calculator clock is from UT (+3 for a clock on Gulf time).
 4. **SHOW TIMES**: UT or LOCAL (LT). Switch it any time with **+/−** on any page.
 
@@ -405,7 +452,7 @@ pip install -r requirements.txt   # the Python the tests and tools need (geograp
 | `src/gfx.c` `fonts.c` | the other pages, C47 standardFont and tinyFont (`tools/gen_fonts.py`) |
 | `src/main.c` | the menus, keys, main loop, SET, FILES, INFO, ZONES, the views; the state's types in `app.h` |
 | `src/tide_ui.c` `route_ui.c` `dp_ui.c` | the tide pages (STATNS, T&F, TIDE); ROUTE, PLAN, COMPARE, CHART, VOYAGE, ETA; DP OPS, ABS SKP |
-| memory | 262 KB of program flash. Static RAM 1.7 KB of 8 KB; the rest is on the heap |
+| memory | 500 KB of program flash. Static RAM 5.9 KB of 8 KB (the TinyUSB build 7.9 KB); the rest is on the heap |
 
 ## Data and credits
 
