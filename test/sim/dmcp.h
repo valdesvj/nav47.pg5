@@ -1,5 +1,10 @@
 /* Generated: undo the DMCP5 fixed-address function table so a PC can link the program. */
 #include "../../dmcp/dmcp.h"
+/* the SDK's (int)(1<<31) is undefined in C (UBSan stops on it): the same bits, defined */
+#undef SER_IOCTL_READ
+#undef SER_IOCTL_INVALID
+#define SER_IOCTL_READ    ((int)0x80000000u)
+#define SER_IOCTL_INVALID ((int)0x80000000u)
 #undef __sysfn_malloc
 #undef __sysfn_free
 #undef __sysfn_calloc

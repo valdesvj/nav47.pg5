@@ -329,7 +329,11 @@ Everything you can put in the calculator's `/NAV47/` folder. **FILES → LOAD** 
 | `SHIP.BMP` | your vessel from above, bow up, for the live CHART | any paint program |
 | `DPOPS.TXT` | the platform for DP OPS | the web page's DP tab |
 | `VESSEL.DPV` | your DP vessel | DPCAP47 |
-| `TIDES/*.TID`, `*.FLW` | tide and stream stations; a FLOW atlas | `tools/gen_tides.py` |
+| `TIDES/*.TID`, `*.FLW` | tide and stream stations; a FLOW atlas | `tools/gen_tides.py`; TICON-3's gauges of your regions: `make ticon-pick` |
+| `ROUTES/*.TXT` | your routes' library | **SAVE** (row 5), the web page |
+| `PORTS.CSV` | the world's ports for CHART | the web page's Port to port card |
+| `DEVCARD.CSV`, `DEVCORR.CSV` | the deviation card, original and corrected | CMPS, or the web page's Compass tab |
+| `NAV47.CFG` | your settings | NAV47 itself, at SHIFT EXIT |
 | `COAST_C.BIN`, `COAST_L.BIN` | the coastline for CHART | `tools/prep_coast.py` |
 
 `OBJECTS.CSV` columns: `type, name, lat, lon[, zone_m[, orient[, face_m[, side_m]]]]`, or just `name, lat, lon`.

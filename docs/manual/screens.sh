@@ -72,6 +72,15 @@ shot gps_dr         $G F1 $(w 1525) ENTER WAIT:300
 shot gps_set        F6 F6 F2 DOWN
 shot calc_compass   $G F1 $(w 25) ENTER WAIT:300 DOWN DOWN DOWN DOWN DOWN ENTER 1 4 0 DOT 8 ENTER DOWN ENTER 4 5 ENTER DOWN ENTER 4 1 ENTER WAIT:200
 shot calc_devcard   $G F1 $(w 5) ENTER WAIT:300 F5 WAIT:300
+shot calc_anim      F6 F1 WAIT:2500
+shot calc_usb       F6 F6 F3 WAIT:300
+D="$G F5 WAIT:500 $(printf '8 %.0s' $(seq 25))7 7 7 WAIT:300 ENTER WAIT:3000"   # DP OPS: 25 kn from 330, BEST H
+cp "$W/simdisk/NAV47/NAV47.CFG" "$W/cfg0"            # the wind is saved: each DP picture from the same start
+dp() { cp "$W/cfg0" "$W/simdisk/NAV47/NAV47.CFG"; shot "$@"; }
+dp calc_dp_wind     $D
+dp calc_dp_fail     $D 0 WAIT:300
+dp calc_dp_bestl    $D F1 WAIT:3000
+cp "$W/cfg0" "$W/simdisk/NAV47/NAV47.CFG"
 shot gps_mob        $G F3 $(w 900) RUN $(w 3)
 M="$G F3 $(w 900) RUN $(w 3) ENTER"            # a MOB marked, the alarm acknowledged
 shot gps_mob_fix    $M F1 $(w 2)
@@ -94,6 +103,9 @@ if [ -n "$CH" ]; then
   web web_tide       1300,900  6  "tab=tide"
   web web_zones      1300,900  6  "tab=zones"
   web web_calc       1300,800  20 "tab=calc&gpsdemo&keys=F6,F6,F6,F1,ENTER"
+  web web_heli       1400,1000 8  "tab=heli&ex=field"
+  web web_dp         1400,1000 8  "tab=dp"
+  web web_ports      1400,1000 12 "tab=route&ports=Ras%20Tanura;Rotterdam"
 fi
 # smaller files
 python3 - "$IMG" <<'PY'
@@ -105,3 +117,4 @@ for f in glob.glob(sys.argv[1] + "/*.png"):
     im.convert("P", palette=Image.ADAPTIVE, colors=128).save(f, optimize=True)
 PY
 ls "$IMG" | wc -l
+python3 docs/manual/montage.py "$IMG" docs/screens
