@@ -59,6 +59,9 @@ run waypts   F6 F6 F2 F4 DOWN DOWN UP ENTER
 run gps      $G F1 $(w 20) F2 0 4 6 F3 $(w 5) F4 $(w 3) F5 DOWN DOWN UP
 run passage  $G F3 $(w 600) ENTER F4 $(w 3) 0 WAIT:250 7 EXIT F1 $(w 3)
 run dr       $G F1 $(w 930) ENTER WAIT:300 F3 F4 $(w 2) F5
+# COMPASS (row 5's CMPS, and FIX's ENTER): SAVE with nothing given (its message), a body, CARD rows, the cards
+run compass  F6 F6 F6 F6 F5 WAIT:300 F4 WAIT:300 F3 F3 4 6 DOWN DOWN UP ENTER 1 2 0 ENTER EXIT F4 F5 DOWN UP ENTER 3 ENTER EXIT EXIT
+run compfix  $G F1 $(w 3) ENTER WAIT:300 F1 F4 F2 F5 EXIT EXIT
 run mob      $G F3 $(w 300) RUN $(w 3) ENTER F1 $(w 2) F4 $(w 2) F5 F3 0 WAIT:300
 echo "make check: $n walks, $([ $fail = 0 ] && echo "no sanitizer errors" || echo FAILED)"
 exit $fail
