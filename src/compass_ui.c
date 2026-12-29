@@ -278,7 +278,7 @@ static void card_key(int key) {
     if (key == KEY_ENTER) {
       double v = atof(ebuf);
       if (CS.cedit == 1) { if (elen && v >= 0 && v < 360) { CS.newh = v; CS.cedit = 2; elen = 0; ebuf[0] = 0; } else CS.cedit = 0; return; }
-      if (elen && fabs(v) <= 90) { int i = card_put(k, CS.newh, v); if (i >= 0) { CS.cur = i; card_save(k); } else strcpy(CS.msg, "the card is full (36)"); }
+      if (elen && fabs(v) <= 90) { int i = card_put(k, CS.newh, v); if (i >= 0) { CS.cur = i; card_save(k); } else snprintf(CS.msg, sizeof CS.msg, "%s", "the card is full (36)"); }
       CS.cedit = 0; return;
     }
     type_key(key); return;
@@ -330,7 +330,7 @@ void compass_fn(int fn) {
     else if (fn == 3) {                                                                  /* ADOPT: the corrected the new original */
       if (CS.confirm != -3) { CS.confirm = -3; return; }
       memcpy(CS.h[0], CS.h[1], sizeof CS.h[0]); memcpy(CS.d[0], CS.d[1], sizeof CS.d[0]); CS.n[0] = CS.n[1];
-      card_save(0); CS.confirm = 0; CS.card = 0; strcpy(CS.msg, "the corrected card is the original now");
+      card_save(0); CS.confirm = 0; CS.card = 0; snprintf(CS.msg, sizeof CS.msg, "%s", "the corrected card is the original now");
     }
     else if (fn == 4) {                                                                  /* CLEAR this card */
       if (CS.confirm != -4) { CS.confirm = -4; return; }
@@ -345,9 +345,9 @@ void compass_fn(int fn) {
   else if (fn == 2) body_step(1);
   else if (fn == 3) {                                                                    /* SAVE: into the corrected card */
     Obs b; observe(&b);
-    if (isnan(b.o.dev)) { strcpy(CS.msg, "needs the bearing, the gyro and the compass headings"); return; }
+    if (isnan(b.o.dev)) { snprintf(CS.msg, sizeof CS.msg, "%s", "type GYRO BRG, HDG, COMPASS"); return; }
     int i = card_put(1, CS.chdg, b.o.dev);
-    if (i < 0) { strcpy(CS.msg, "the corrected card is full (36)"); return; }
+    if (i < 0) { snprintf(CS.msg, sizeof CS.msg, "%s", "corrected card full (36)"); return; }
     card_save(1);
     snprintf(CS.msg, sizeof CS.msg, "saved %03.0f %.1f%c (corrected)", CS.chdg, fabs(b.o.dev), b.o.dev >= 0 ? 'E' : 'W');
   }
